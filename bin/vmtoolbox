@@ -59,13 +59,16 @@ case "${1:-}" in
     exit 0
     ;;
 esac
-if [ "$#" -ge 2 ] && cli_has "${1:-}"; then
-  case "$2" in
-    -h | --help)
-      app_help_cmd "$1" || exit $?
-      exit 0
-      ;;
-  esac
+# 任意位置的 -h/--help 都出单命令帮助（exec 除外：它的参数透传给客户机）
+if [ "$#" -ge 2 ] && cli_has "${1:-}" && [ "$1" != "exec" ]; then
+  for __arg in "${@:2}"; do
+    case "$__arg" in
+      -h | --help)
+        app_help_cmd "$1" || exit $?
+        exit 0
+        ;;
+    esac
+  done
 fi
 
 cli_run "$@"

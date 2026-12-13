@@ -192,4 +192,4 @@ EOF
   return 0
 }
 
-cli_cmd vm "虚拟机生命周期（list/info/start/shutdown/stop/reboot/ip/disks）" "vm [list|info|start|shutdown|stop|reboot|ip|disks] [-n NAME] [--apply]"
+cli_cmd vm "虚拟机生命周期（list/info/start/shutdown/stop/reboot/ip/disks/delete）" "vm [list|info|start|shutdown|stop|reboot|ip|disks|delete] [-n NAME] [--apply] [--keep-disks]"
