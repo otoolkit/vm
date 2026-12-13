@@ -51,6 +51,10 @@ cmd_restore() {
     log_error "需要 --from <备份目录>（或在交互终端里运行）"
     return "$SK_USAGE"
   fi
+  vm_req_out_dir "--from" "$__dir" || return $?
+  if [ -n "$__apply" ]; then
+    lock_acquire vmtoolbox-restore 10 || return $?
+  fi
   if [ ! -d "$__dir" ]; then
     log_error "备份目录不存在: $__dir"
     return "$SK_PRECOND"
@@ -212,6 +216,7 @@ EOF
 
   vm_define_file "$__xml" || return $?
   log_ok "虚拟机已恢复: $__name"
+  log_info "下一步: vmtoolbox vm info -n $__name（确认后可 vm start）"
   return 0
 }
 

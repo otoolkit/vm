@@ -24,6 +24,9 @@ cmd_clean() {
   esac
 
   local __rc=0
+  if [ -n "$__apply" ]; then
+    lock_acquire vmtoolbox-clean 10 || return $?
+  fi
   case "$__action" in
     backups)
       cmd_clean_backups "$__apply" "$__older" || __rc=$?

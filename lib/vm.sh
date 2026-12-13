@@ -312,6 +312,9 @@ vm_domxml() {
     log_error "无法导出域 XML: $_vmx_name"
     return "$SK_ERR"
   fi
+  # 兜底清理：调用方正常 rm；异常退出时由清理栈收尸
+  trap_push "rm -f '$_vmx_f'" >/dev/null 2>&1 || true
+  trap_install >/dev/null 2>&1 || true
   _vm_out "$1" "$_vmx_f"
   return 0
 }
@@ -588,29 +591,44 @@ vm_check_begin() {
 }
 
 # vm_check_note STATE TEXT —— 记一条并打印到 stdout（报告本身就是数据）
+# 彩色：stdout 是 TTY 且 SHELLKIT_COLOR!=never 时给状态标签上 ANSI；
+# 管道/测试/JSON 场景保持纯文本（不能借 $() 判断 TTY——子管道里 -t1 恒假）。
 vm_check_note() {
-  local _vmx_state=${1:-} _vmx_text=${2:-}
+  local _vmx_state=${1:-} _vmx_text=${2:-} _vmx_label="" _vmx_color="" _vmx_paint=0
   case "$_vmx_state" in
     ok)
       VM_CHK_OK=$((${VM_CHK_OK:-0} + 1))
-      printf '[%s] %s\n' "$VM_ST_OK" "$_vmx_text"
+      _vmx_label="[$VM_ST_OK]"
+      _vmx_color=32
       ;;
     warn)
       VM_CHK_WARN=$((${VM_CHK_WARN:-0} + 1))
-      printf '[%s] %s\n' "$VM_ST_WARN" "$_vmx_text"
+      _vmx_label="[$VM_ST_WARN]"
+      _vmx_color=33
       ;;
     fail)
       VM_CHK_FAIL=$((${VM_CHK_FAIL:-0} + 1))
-      printf '[%s] %s\n' "$VM_ST_FAIL" "$_vmx_text"
+      _vmx_label="[$VM_ST_FAIL]"
+      _vmx_color=31
       ;;
     skip)
       VM_CHK_SKIP=$((${VM_CHK_SKIP:-0} + 1))
-      printf '[%s] %s\n' "$VM_ST_SKIP" "$_vmx_text"
+      _vmx_label="[$VM_ST_SKIP]"
+      _vmx_color=36
       ;;
     *)
-      printf '[????] %s\n' "$_vmx_text"
+      _vmx_label='[????]'
+      _vmx_color=35
       ;;
   esac
+  if [ -t 1 ] && [ "${SHELLKIT_COLOR:-auto}" != "never" ]; then
+    _vmx_paint=1
+  fi
+  if [ "$_vmx_paint" -eq 1 ]; then
+    printf '\033[1;%sm%s\033[0m %s\n' "$_vmx_color" "$_vmx_label" "$_vmx_text"
+  else
+    printf '%s %s\n' "$_vmx_label" "$_vmx_text"
+  fi
   return 0
 }
 
@@ -651,6 +669,96 @@ vm_suggest_action() {
     log_info "你是想输入 ${_vmx_best} 吗？"
   else
     log_error "未知动作: ${_vmx_bad}（可用: $*）"
+  fi
+  return 0
+}
+
+# ---------- 输入校验（薄封装 shellkit validate_*，统一中文报错 + SK_USAGE）----------
+
+# vm_req LABEL VALUE —— 非空
+vm_req() {
+  local _vmx_label=${1:-} _vmx_v=${2:-}
+  if ! validate_not_empty "$_vmx_v"; then
+    log_error "${_vmx_label}不能为空"
+    return "$SK_USAGE"
+  fi
+  return 0
+}
+
+# vm_req_name LABEL VALUE —— 名称类输入：单行 + 安全字符（字母数字 . _ -，首字符字母数字）
+# 同时挡换行注入与路径穿越片段（.. 单独在 vm_req_image 里挡）
+vm_req_name() {
+  local _vmx_label=${1:-名称} _vmx_v=${2:-}
+  if ! validate_single_line "$_vmx_v"; then
+    log_error "${_vmx_label}不能包含换行: ${SK_VALIDATE_ERR:-}"
+    return "$SK_USAGE"
+  fi
+  case "$_vmx_v" in
+    '' | *[!A-Za-z0-9._-]*)
+      log_error "${_vmx_label}只能用字母/数字与 . _ - : $_vmx_v"
+      return "$SK_USAGE"
+      ;;
+  esac
+  case "$_vmx_v" in
+    [A-Za-z0-9]*) ;;
+    *)
+      log_error "${_vmx_label}必须以字母或数字开头: $_vmx_v"
+      return "$SK_USAGE"
+      ;;
+  esac
+  return 0
+}
+
+# vm_req_num LABEL VALUE MIN MAX —— 整数且在区间内
+vm_req_num() {
+  local _vmx_label=${1:-} _vmx_v=${2:-} _vmx_min=${3:-0} _vmx_max=${4:-999999999}
+  if ! vm_is_number "$_vmx_v"; then
+    log_error "${_vmx_label}必须是整数: ${_vmx_v:-（空）}"
+    return "$SK_USAGE"
+  fi
+  if [ "$_vmx_v" -lt "$_vmx_min" ] || [ "$_vmx_v" -gt "$_vmx_max" ]; then
+    log_error "${_vmx_label}超出范围 [${_vmx_min}, ${_vmx_max}]: $_vmx_v"
+    return "$SK_USAGE"
+  fi
+  return 0
+}
+
+# vm_req_version VALUE —— 版本号（x.y.z / v1.2.3，validate_version 语义）
+vm_req_version() {
+  local _vmx_v=${1:-}
+  if ! validate_version "$_vmx_v"; then
+    log_error "版本号不合法: ${_vmx_v:-（空）}（${SK_VALIDATE_ERR:-}）"
+    return "$SK_USAGE"
+  fi
+  return 0
+}
+
+# vm_req_image VALUE —— 镜像路径：单行 + 禁 ..（路径穿越），允许绝对路径或镜像库内文件名
+vm_req_image() {
+  local _vmx_v=${1:-}
+  if ! validate_single_line "$_vmx_v"; then
+    log_error "镜像路径不能包含换行"
+    return "$SK_USAGE"
+  fi
+  case "$_vmx_v" in
+    '' )
+      log_error "镜像路径不能为空"
+      return "$SK_USAGE"
+      ;;
+    *..*)
+      log_error "镜像路径不允许 .. : $_vmx_v"
+      return "$SK_USAGE"
+      ;;
+  esac
+  return 0
+}
+
+# vm_req_out_dir LABEL VALUE —— 输出目录参数：非空 + 单行
+vm_req_out_dir() {
+  local _vmx_label=${1:-} _vmx_v=${2:-}
+  if ! validate_not_empty "$_vmx_v" || ! validate_single_line "$_vmx_v"; then
+    log_error "${_vmx_label}不合法: ${SK_VALIDATE_ERR:-不能为空}"
+    return "$SK_USAGE"
   fi
   return 0
 }

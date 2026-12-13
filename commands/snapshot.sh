@@ -43,8 +43,10 @@ cmd_snapshot() {
       if [ -z "$__snap" ]; then
         __snap="snap-$(vm_ts)"
       fi
+      vm_req_name "快照名" "$__snap" || return $?
       log_info "创建快照: $__name / $__snap"
-      vm_snap_create "$__name" "$__snap" "$__desc"
+      vm_snap_create "$__name" "$__snap" "$__desc" || return $?
+      log_info "下一步: vmtoolbox snapshot list -n $__name"
       ;;
     list)
       printf '=== 快照: %s ===\n' "$__name"
@@ -61,11 +63,13 @@ cmd_snapshot() {
     revert)
       __snapshot_pick_target "$__name" __snap "$__snap"
       [ -n "$__snap" ] || return "$SK_USAGE"
+      vm_req_name "快照名" "$__snap" || return $?
       log_info "回滚目标: $__name → $__snap"
       if [ -z "$__apply" ]; then
         log_warn "演练模式（未回滚）；加 --apply 才真回滚（未保存数据会丢）"
         return 0
       fi
+      lock_acquire vmtoolbox-snapshot 10 || return $?
       if vm_is_running "$__name"; then
         log_info "虚拟机在运行，先优雅关机"
         vm_shutdown "$__name" || true
@@ -87,11 +91,13 @@ cmd_snapshot() {
     delete)
       __snapshot_pick_target "$__name" __snap "$__snap"
       [ -n "$__snap" ] || return "$SK_USAGE"
+      vm_req_name "快照名" "$__snap" || return $?
       log_info "删除目标: $__name / $__snap"
       if [ -z "$__apply" ]; then
         log_warn "演练模式（未删除）；加 --apply 才真删"
         return 0
       fi
+      lock_acquire vmtoolbox-snapshot 10 || return $?
       vm_snap_delete "$__name" "$__snap" || return $?
       log_ok "快照已删除"
       ;;

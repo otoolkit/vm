@@ -41,6 +41,10 @@ case "$cmd" in
     ;;
   dominfo)
     n=${1:-web-01}
+    case "$n" in
+      web-01 | db-01 | cache-01) ;;
+      *) exit 1 ;;
+    esac
     printf 'Id:             2\nName:           %s\nUUID:           a1b2c3d4-0001-4a00-9000-web00000001\nOS Type:        hvm\nState:          running\nCPU(s):         2\nCPU time:       12.4s\nMemory:         2048 MiB\nMax memory:     2048 MiB\n' "$n"
     ;;
   domifaddr)

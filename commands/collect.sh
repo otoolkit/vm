@@ -37,6 +37,7 @@ cmd_collect_bundle() {
   local __outdir=${1:-} __keep=${2:-} __dir="" __croot="" __tar="" __rc=0
 
   if [ -n "$__outdir" ]; then
+    vm_req_out_dir "--output-dir" "$__outdir" || return $?
     __dir="$__outdir"
   else
     vm_collect_root __croot

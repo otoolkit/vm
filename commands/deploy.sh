@@ -172,6 +172,8 @@ cmd_deploy_create() {
     log_error "需要 --name <虚拟机名>"
     return "$SK_USAGE"
   fi
+  vm_req_name "虚拟机名" "$__name" || return $?
+  vm_req_image "$__image" || return $?
 
   if vm_exists "$__name" 2>/dev/null; then
     log_error "虚拟机已存在: $__name"
@@ -186,6 +188,19 @@ cmd_deploy_create() {
   if [ -n "$__mem" ]; then __mem_ok="$__mem"; fi
   if [ -n "$__disk" ]; then __disk_ok="$__disk"; fi
   if [ -n "$__net" ]; then __net_ok="$__net"; fi
+
+  # 交互向导：三个规格都没给时，带默认值逐项问（脚本传参则完全跳过）
+  if [ -t 0 ] && [ -z "$__cpu" ] && [ -z "$__mem" ] && [ -z "$__disk" ]; then
+    printf '\n'
+    ask __cpu_ok "vCPU 核数" "$__cpu_ok" "" || return $?
+    ask __mem_ok "内存 (MB)" "$__mem_ok" "" || return $?
+    ask __disk_ok "磁盘 (GB)" "$__disk_ok" "" || return $?
+    printf '\n'
+  fi
+  vm_req_num "CPU 核数" "$__cpu_ok" 1 64 || return $?
+  vm_req_num "内存 MB" "$__mem_ok" 128 1048576 || return $?
+  vm_req_num "磁盘 GB" "$__disk_ok" 1 65536 || return $?
+  vm_req_name "网络名" "$__net_ok" || return $?
 
   vm_images_dir __imgdir
   __diskdir=$(vm_conf VM_DISK_DIR /var/lib/libvirt/images)
@@ -203,6 +218,7 @@ cmd_deploy_create() {
     log_error "目标磁盘已存在: $__newdisk"
     return "$SK_PRECOND"
   fi
+  lock_acquire vmtoolbox-deploy 10 || return $?
 
   log_info "创建虚拟机: ${__name}（cpu=$__cpu_ok mem=${__mem_ok}M disk=${__disk_ok}G net=${__net_ok}）"
 
@@ -266,6 +282,7 @@ EOF
     log_ok "虚拟机已启动: $__name"
   fi
 
+  log_info "下一步: vmtoolbox vm info -n $__name"
   printf '%s\n' "$__name"
   return 0
 }
@@ -299,6 +316,7 @@ cmd_deploy_clone() {
     log_error "源虚拟机在运行，先关机再克隆: $__from"
     return "$SK_PRECOND"
   fi
+  lock_acquire vmtoolbox-deploy 10 || return $?
 
   __disksdir=$(vm_conf VM_DISK_DIR /var/lib/libvirt/images)
   __srcxml=$(vm_domxml __s "$__from") || return $?

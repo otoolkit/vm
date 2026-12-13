@@ -134,6 +134,9 @@ cmd_upgrade_precheck() {
 # cmd_upgrade_plan TO —— 打印离线升级步骤
 cmd_upgrade_plan() {
   local __to=${1:-} __pkgdir=""
+  if [ -n "$__to" ]; then
+    vm_req_version "$__to" || return $?
+  fi
   __pkgdir=$(vm_conf UPGRADE_PKG_DIR "/var/lib/vmtoolbox/upgrade-pkgs")
 
   printf '=== 离线升级步骤%s ===\n' "${__to:+（目标 ${__to}）}"
@@ -162,7 +165,11 @@ cmd_upgrade_apply() {
     log_error "需要 --name <虚拟机>"
     return "$SK_USAGE"
   fi
+  if [ -n "$__to" ]; then
+    vm_req_version "$__to" || return $?
+  fi
   vm_need_backend libvirt || return $?
+  lock_acquire vmtoolbox-upgrade 10 || return $?
   if ! vm_exists "$__name" 2>/dev/null; then
     log_error "虚拟机不存在: $__name"
     return "$SK_PRECOND"
@@ -235,6 +242,7 @@ EOS
 
   if [ "$__rc" -eq 0 ]; then
     log_ok "升级执行完成: ${__name}（记录见 ${__log}）"
+    log_info "下一步: vmtoolbox upgrade status"
   else
     log_error "升级执行有失败步骤: ${__name}（记录见 ${__log}）"
   fi

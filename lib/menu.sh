@@ -140,6 +140,18 @@ _menu_pick() {
   return "$SK_USAGE"
 }
 
+# _menu_is_risky CMDLINE —— 交互菜单里跑之前值得再确认一次的动作
+# （破坏性动作本身还有 --apply 二次闸；这里拦的是「立即生效且有副作用」的）
+_menu_is_risky() {
+  case " ${1:-} " in
+    *" --apply "*) return 0 ;;
+    *" upgrade apply "*) return 0 ;;
+    *" exec "*) return 0 ;;
+    *" vm stop "* | *" vm shutdown "* | *" vm reboot "*) return 0 ;;
+  esac
+  return 1
+}
+
 # _menu_run_cmd CMDLINE —— 执行注册进来的命令行（信任源见文件头）
 # 行首的 vmtoolbox 解析成工程入口：菜单项不必依赖 PATH 上装了 vmtoolbox。
 _menu_run_cmd() {
@@ -152,6 +164,19 @@ _menu_run_cmd() {
       _vmx_cmdline="$APP_ROOT/bin/vmtoolbox${_vmx_cmdline#vmtoolbox}"
       ;;
   esac
+
+  # 风险动作：TTY 下先问一次（脚本/CI 非交互不问，由命令自身的 --apply 把关）
+  if _menu_is_risky "$_vmx_cmdline" &&
+    [ -t 0 ] && [ "${SHELLKIT_NONINTERACTIVE:-0}" != "1" ]; then
+    printf '\n'
+    log_warn "该动作有副作用: $_vmx_cmdline"
+    if ! confirm "确认执行？" "n"; then
+      log_info "已取消"
+      return 0
+    fi
+    printf '\n'
+  fi
+
   log_info "执行: $_vmx_cmdline"
   # shellcheck disable=SC2086
   eval "$_vmx_cmdline" || _vmx_rc=$?

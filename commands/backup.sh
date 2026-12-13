@@ -41,10 +41,12 @@ cmd_backup() {
   vm_need_backend libvirt || return $?
 
   if [ -n "$__outdir" ]; then
+    vm_req_out_dir "--output-dir" "$__outdir" || return $?
     __dir="$__outdir"
   else
     vm_new_backup_dir __dir "backup" || return $?
   fi
+  lock_acquire vmtoolbox-backup 10 || return $?
   fs_ensure_dir "$__dir" 700 || return "$SK_ERR"
 
   log_info "备份目录: $__dir"
@@ -80,6 +82,7 @@ EOF
 
   vm_backup_write_manifest "$__dir" "$__action" || true
   log_ok "备份完成: $__dir"
+  log_info "下一步: vmtoolbox backup verify $__dir"
   printf '%s\n' "$__dir"
   return "$__rc"
 }

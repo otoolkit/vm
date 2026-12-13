@@ -35,6 +35,7 @@ cmd_exec() {
 
   __user=${__user:-$(vm_conf SSH_USER root)}
   __tmo=${__tmo:-$(vm_conf SSH_TIMEOUT 10)}
+  vm_req_num "--timeout" "$__tmo" 1 600 || return $?
   __key=$(vm_conf SSH_KEY "")
   __opts=$(vm_conf SSH_OPTS "-o BatchMode=yes -o ConnectTimeout=5")
   if [ -n "$__key" ] && [ -f "$__key" ]; then

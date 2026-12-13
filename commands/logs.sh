@@ -88,6 +88,7 @@ cmd_logs_collect() {
   local __dir="" __logdir="" __f="" __rc=0
 
   if [ -n "$__outdir" ]; then
+    vm_req_out_dir "--output-dir" "$__outdir" || return $?
     __dir="$__outdir"
   else
     local __c=""
