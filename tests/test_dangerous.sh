@@ -47,22 +47,31 @@ assert_eq "0" "$rc" "-y delete --apply proceeds (got rc=$rc)"
 assert_false test -f "$FAKE_DISK"
 
 # ---- TTY 路径（script 伪终端；延时喂入防 EOF 挂断）----
+# BSD(macOS) 与 util-linux(Linux) 的 script 语法不同：
+#   BSD:   script -q /dev/null CMD ARGS...
+#   Linux: script -qefc "CMD ARGS..." /dev/null   （命令必须经 -c）
+run_tty() {
+  local __input=$1
+  shift
+  if script --version 2>/dev/null | grep -qi util-linux; then
+    local __cmd=""
+    printf -v __cmd '%q ' "$@"
+    (printf '%b' "$__input"; sleep 1.2) | script -qefc "$__cmd" /dev/null 2>&1 || true
+  else
+    (printf '%b' "$__input"; sleep 1.2) | script -q /dev/null "$@" 2>&1 || true
+  fi
+}
+
 if command -v script >/dev/null 2>&1; then
   # CASE: TTY 答 n → 取消，磁盘还在
   : >"$FAKE_DISK"
-  out=$(
-    (printf 'n\n'; sleep 1.2) |
-      script -q /dev/null "$ENTRY" vm delete -n db-01 --apply 2>&1 || true
-  )
+  out=$(run_tty 'n\n' "$ENTRY" vm delete -n db-01 --apply)
   assert_contains "$out" "二次确认" "tty shows the confirm prompt"
   assert_contains "$out" "已取消" "tty answer n cancels"
   assert_true test -f "$FAKE_DISK"
 
   # CASE: TTY 答 y → 真执行
-  out=$(
-    (printf 'y\n'; sleep 1.2) |
-      script -q /dev/null "$ENTRY" vm delete -n db-01 --apply 2>&1 || true
-  )
+  out=$(run_tty 'y\n' "$ENTRY" vm delete -n db-01 --apply)
   assert_contains "$out" "已删除" "tty answer y executes"
   assert_false test -f "$FAKE_DISK"
 else
