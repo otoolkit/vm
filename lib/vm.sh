@@ -547,6 +547,10 @@ vm_backup_list() {
   local _vmx_root="" _vmx_d="" _vmx_count=0
   vm_backup_root _vmx_root
   if [ ! -d "$_vmx_root" ]; then
+    if [ -e "$_vmx_root" ]; then
+      log_error "备份根目录不是目录: $_vmx_root"
+      return "$SK_PRECOND"
+    fi
     log_info "备份根目录不存在: $_vmx_root"
     printf 'total=0\n'
     return 0

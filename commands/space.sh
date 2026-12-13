@@ -106,6 +106,10 @@ cmd_space_backups() {
   local __root="" __d="" __mtime="" __age_h="" __size=0
   vm_backup_root __root
   if [ ! -d "$__root" ]; then
+    if [ -e "$__root" ]; then
+      log_error "备份根目录不是目录: $__root"
+      return "$SK_PRECOND"
+    fi
     log_info "备份根目录不存在: $__root"
     printf 'total=0\n'
     return 0

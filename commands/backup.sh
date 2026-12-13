@@ -92,10 +92,22 @@ cmd_backup_list() {
 
 # cmd_backup_verify [DIR] —— 校验备份完整性（没给目录就取最新的）
 cmd_backup_verify() {
-  local __dir=${1:-} __root="" __latest=""
+  local __dir=${1:-} __root="" __latest="" __c=""
   if [ -z "$__dir" ]; then
     vm_backup_root __root
-    __latest=$(ls -1t "$__root" 2>/dev/null | head -1)
+    if [ -e "$__root" ] && [ ! -d "$__root" ]; then
+      log_error "备份根目录不是目录: $__root"
+      return "$SK_PRECOND"
+    fi
+    # 只认目录：根下可能有散文件（ls -1t 混排文件与目录，挑中文件就会报「目录不存在」）
+    while IFS= read -r __c || [ -n "$__c" ]; do
+      [ -n "$__c" ] || continue
+      [ -d "$__root/$__c" ] || continue
+      __latest=$__c
+      break
+    done <<EOF
+$(ls -1t "$__root" 2>/dev/null)
+EOF
     if [ -z "$__latest" ]; then
       log_error "没有可用备份（先跑 backup all）"
       return "$SK_PRECOND"
@@ -115,6 +127,10 @@ cmd_backup_prune() {
   local __apply=${1:-} __root="" __days="" __d="" __age_h="" __mtime="" __rc=0
   vm_backup_root __root
   if [ ! -d "$__root" ]; then
+    if [ -e "$__root" ]; then
+      log_error "备份根目录不是目录: $__root"
+      return "$SK_PRECOND"
+    fi
     log_info "备份根目录不存在: $__root"
     printf 'deleted=0\n'
     return 0
