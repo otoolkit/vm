@@ -13,18 +13,18 @@
 
 - **退出码即接口**：`0` 成功；`1` 一般错误（巡检命令=有 FAIL 项）；`2` 用法错；`3` 前置不满足（缺 virsh/qemu-img、非 TTY、目录不存在）；`4` 网络失败；`5` 校验失败（SHA256 不匹配）。
 - **stdout 只有数据，日志全在 stderr**。要解析就抓 stdout；`[INFO] [OK] [WARN] [ERROR]` 前缀的都在 stderr。
-- **危险动作默认演练**：`restore` / `clean` / `snapshot revert|delete` 只打印「将要做什么」，加 `--apply` 才真执行。给用户执行破坏性操作前先跑一遍演练。
+- **危险动作默认演练**：`restore` / `clean` / `snapshot revert|delete` / `vm stop` 只打印「将要做什么」，加 `--apply` 才真执行。给用户执行破坏性操作前先跑一遍演练。
 - **交互菜单需要 TTY**：无参数启动或 `menu` 在非 TTY 下返回 `3`。AI/脚本一律用子命令，不要走菜单。
 - **缺 `--name` 时**：TTY 下会列出虚拟机供选择；非 TTY 下报用法错（rc 2）。AI 必须显式传 `--name <vm>`（批量用 `exec --all`）。
 - **配置优先级**：显式参数 > 环境变量 > `config` 文件 > 内置默认值。
 - **完全离线**：只用本机 `virsh` / `qemu-img` / `ssh` / `tar`。缺工具时明确报错，不静默降级；先跑 `vmtoolbox doctor` 看哪些能力可用。
 - **子命令帮助**：`vmtoolbox <cmd> -h` 或 `vmtoolbox help <cmd>` 打印单命令用法；`vmtoolbox --help` 打印全部命令。
 
-## 命令速览（17 个）
+## 命令速览（18 个）
 
 | 命令 | 动作 | 关键选项 | 风险 |
 |---|---|---|---|
-| `vm` | `list` `info` `start` `shutdown` `stop` `reboot` `ip` `disks` | `-n NAME` | low~medium |
+| `vm` | `list` `info` `start` `shutdown` `stop` `reboot` `ip` `disks` | `-n NAME` `--apply`(stop) | low~medium |
 | `snapshot` | `create` `list` `revert` `delete` | `-n NAME` `-s SNAP` `--apply` | high（回滚/删） |
 | `backup` | `all` `vm` `config` `list` `verify` `prune` | `-n NAME` `-o DIR` `--apply`(prune) | medium |
 | `restore` | `vm` `config` `list` | `-n NAME` `-f DIR` `--apply` `--force` | high |
@@ -40,6 +40,7 @@
 | `cheat` | `all` `vm` `backup` `snapshot` `deploy` `upgrade` `troubleshoot` | — | low |
 | `doctor` | 工具链与环境自检 | — | low |
 | `menu` | 交互式主菜单（需 TTY） | — | low |
+| `llms` | 打印本文件（AI 参考） | — | low |
 | `version` | 版本信息 | — | low |
 
 ## 常见任务 → 命令

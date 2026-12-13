@@ -174,14 +174,32 @@ vm_need_tools() {
   return 0
 }
 
-# vm_virsh [ARGS...] —— 走 VM_LIBVIRT_URI 的 virsh 调用（数据/状态由调用方处理）
+# vm_virsh [-q] [ARGS...] —— 走 VM_LIBVIRT_URI 的 virsh 调用（数据/状态由调用方处理）
+#
+# -q：压掉 virsh 自己的 stderr（读路径只要数据，不要 libvirtd 的噪声）。
+# 为什么安静标志收进这里而不是写在调用点的 `2>/dev/null`：那会把本函数的
+# log_debug 一起吞掉，--verbose 就看不到后端到底跑了什么（issue#3）。
 vm_virsh() {
-  local _vmx_uri=""
+  local _vmx_uri="" _vmx_quiet=""
+  if [ "${1:-}" = "-q" ]; then
+    _vmx_quiet=1
+    shift
+  fi
   _vmx_uri=$(vm_conf VM_LIBVIRT_URI "")
-  if [ -n "$_vmx_uri" ]; then
-    virsh -c "$_vmx_uri" "$@"
+  # --verbose（SHELLKIT_DEBUG=1）时把每次后端调用打到 stderr
+  log_debug "virsh${_vmx_uri:+ -c $_vmx_uri} $*"
+  if [ -n "$_vmx_quiet" ]; then
+    if [ -n "$_vmx_uri" ]; then
+      virsh -c "$_vmx_uri" "$@" 2>/dev/null
+    else
+      virsh "$@" 2>/dev/null
+    fi
   else
-    virsh "$@"
+    if [ -n "$_vmx_uri" ]; then
+      virsh -c "$_vmx_uri" "$@"
+    else
+      virsh "$@"
+    fi
   fi
 }
 
@@ -207,14 +225,14 @@ vm_tool_version() {
 
 # vm_list —— 全部虚拟机名（含关机），每行一个；stdout
 vm_list() {
-  vm_virsh list --all --name 2>/dev/null | sed '/^$/d'
+  vm_virsh -q list --all --name | sed '/^$/d'
 }
 
 # vm_exists NAME —— 域是否存在
 vm_exists() {
   local _vmx_name=${1:-}
   [ -n "$_vmx_name" ] || return "$SK_USAGE"
-  vm_virsh dominfo "$_vmx_name" >/dev/null 2>&1
+  vm_virsh -q dominfo "$_vmx_name" >/dev/null
 }
 
 # vm_state OUTVAR NAME —— 域状态（running / shut off / paused / ...）
@@ -223,7 +241,7 @@ vm_state() {
   if [ -z "$_vmx_tgt" ] || [ -z "$_vmx_name" ]; then
     return "$SK_USAGE"
   fi
-  _vmx_st=$(vm_virsh domstate "$_vmx_name" 2>/dev/null | head -1)
+  _vmx_st=$(vm_virsh -q domstate "$_vmx_name" | head -1)
   str_trim _vmx_st
   _vm_out "$1" "$_vmx_st"
   return 0
@@ -289,7 +307,7 @@ vm_domxml() {
     return "$SK_USAGE"
   fi
   _vmx_f="${TMPDIR:-/tmp}/vmtoolbox-domxml-$$-$_vmx_name.xml"
-  if ! vm_virsh dumpxml "$_vmx_name" >"$_vmx_f" 2>/dev/null; then
+  if ! vm_virsh -q dumpxml "$_vmx_name" >"$_vmx_f"; then
     rm -f "$_vmx_f"
     log_error "无法导出域 XML: $_vmx_name"
     return "$SK_ERR"
@@ -304,7 +322,7 @@ vm_ip() {
   if [ -z "$_vmx_tgt" ] || [ -z "$_vmx_name" ]; then
     return "$SK_USAGE"
   fi
-  _vmx_ip=$(vm_virsh domifaddr "$_vmx_name" 2>/dev/null |
+  _vmx_ip=$(vm_virsh -q domifaddr "$_vmx_name" |
     awk '{for(i=1;i<=NF;i++) if ($i ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+\//) {print $i; exit}}' |
     cut -d/ -f1)
   _vm_out "$1" "$_vmx_ip"
@@ -318,7 +336,7 @@ vm_disks() {
     return "$SK_USAGE"
   fi
   # domblklist: Target Source 两列，Source 为 - 表示空驱动器
-  _vmx_out=$(vm_virsh domblklist "$_vmx_name" 2>/dev/null |
+  _vmx_out=$(vm_virsh -q domblklist "$_vmx_name" |
     awk 'NR>2 && $NF != "-" && NF >= 2 {print $NF}')
   _vm_out "$1" "$_vmx_out"
   return 0
@@ -330,7 +348,7 @@ vm_uuid() {
   if [ -z "$_vmx_tgt" ] || [ -z "$_vmx_name" ]; then
     return "$SK_USAGE"
   fi
-  _vmx_u=$(vm_virsh domuuid "$_vmx_name" 2>/dev/null | head -1)
+  _vmx_u=$(vm_virsh -q domuuid "$_vmx_name" | head -1)
   str_trim _vmx_u
   _vm_out "$1" "$_vmx_u"
   return 0
@@ -355,7 +373,7 @@ vm_snap_create() {
 vm_snap_list() {
   local _vmx_name=${1:-}
   [ -n "$_vmx_name" ] || return "$SK_USAGE"
-  vm_virsh snapshot-list "$_vmx_name" --name 2>/dev/null | sed '/^$/d'
+  vm_virsh -q snapshot-list "$_vmx_name" --name | sed '/^$/d'
 }
 
 # vm_snap_revert NAME SNAP —— 回滚
@@ -394,7 +412,7 @@ vm_backup_vm() {
 
   vm_state _vmx_s "$_vmx_name"
   _vmx_xml="$_vmx_dir/vms/$_vmx_name/domain.xml"
-  if ! vm_virsh dumpxml "$_vmx_name" >"$_vmx_xml" 2>/dev/null; then
+  if ! vm_virsh -q dumpxml "$_vmx_name" >"$_vmx_xml"; then
     log_error "导出域 XML 失败: $_vmx_name"
     return "$SK_ERR"
   fi
@@ -448,22 +466,22 @@ vm_backup_config() {
     return 0
   fi
 
-  vm_virsh net-list --all 2>/dev/null | tail -n +3 | awk 'NF {print $1}' | while IFS= read -r _vmx_n; do
+  vm_virsh -q net-list --all | tail -n +3 | awk 'NF {print $1}' | while IFS= read -r _vmx_n; do
     [ -n "$_vmx_n" ] || continue
-    vm_virsh net-dumpxml "$_vmx_n" >"$_vmx_dir/host/net-$_vmx_n.xml" 2>/dev/null || true
+    vm_virsh -q net-dumpxml "$_vmx_n" >"$_vmx_dir/host/net-$_vmx_n.xml" || true
   done
   log_ok "网络定义已保存到 $_vmx_dir/host/"
 
-  vm_virsh pool-list --all 2>/dev/null | tail -n +3 | awk 'NF {print $1}' | while IFS= read -r _vmx_p; do
+  vm_virsh -q pool-list --all | tail -n +3 | awk 'NF {print $1}' | while IFS= read -r _vmx_p; do
     [ -n "$_vmx_p" ] || continue
-    vm_virsh pool-dumpxml "$_vmx_p" >"$_vmx_dir/host/pool-$_vmx_p.xml" 2>/dev/null || true
+    vm_virsh -q pool-dumpxml "$_vmx_p" >"$_vmx_dir/host/pool-$_vmx_p.xml" || true
   done
   log_ok "存储池定义已保存到 $_vmx_dir/host/"
 
   if os_has_cmd virsh; then
-    vm_virsh list --all >"$_vmx_dir/host/vm-list.txt" 2>/dev/null || true
-    vm_virsh net-list --all >"$_vmx_dir/host/net-list.txt" 2>/dev/null || true
-    vm_virsh pool-list --all >"$_vmx_dir/host/pool-list.txt" 2>/dev/null || true
+    vm_virsh -q list --all >"$_vmx_dir/host/vm-list.txt" || true
+    vm_virsh -q net-list --all >"$_vmx_dir/host/net-list.txt" || true
+    vm_virsh -q pool-list --all >"$_vmx_dir/host/pool-list.txt" || true
   fi
   return 0
 }
@@ -531,6 +549,10 @@ vm_backup_list() {
   local _vmx_root="" _vmx_d="" _vmx_count=0
   vm_backup_root _vmx_root
   if [ ! -d "$_vmx_root" ]; then
+    if [ -e "$_vmx_root" ]; then
+      log_error "备份根目录不是目录: $_vmx_root"
+      return "$SK_PRECOND"
+    fi
     log_info "备份根目录不存在: $_vmx_root"
     printf 'total=0\n'
     return 0

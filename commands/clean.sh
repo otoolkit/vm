@@ -59,6 +59,10 @@ cmd_clean_backups() {
     __days=$(vm_conf BACKUP_KEEP_DAYS 14)
   fi
   if [ ! -d "$__root" ]; then
+    if [ -e "$__root" ]; then
+      log_error "备份根目录不是目录: $__root"
+      return "$SK_PRECOND"
+    fi
     log_info "备份根目录不存在: $__root"
     return 0
   fi
