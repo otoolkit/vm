@@ -5,9 +5,10 @@
 # 数据走 stdout，进度走 log_*。缺 --name 且可交互时会列出清单让用户挑。
 
 cmd_vm() {
-  local __name="" __action="" __s="" __ip="" __u="" __disks="" __xml=""
+  local __name="" __action="" __s="" __ip="" __u="" __disks="" __xml="" __apply=""
   cli_opt_init
   cli_opt __name --name -n 1
+  cli_opt __apply --apply
   cli_opts "$@" || return $?
 
   app_conf_load || return $?
@@ -52,6 +53,11 @@ cmd_vm() {
       vm_shutdown "$__name"
       ;;
     stop)
+      # 强制断电是 README 承诺的危险动作：默认演练，--apply 才真动手
+      if [ -z "$__apply" ]; then
+        log_warn "演练模式（未断电）；加 --apply 才真断电 ${__name}（未保存数据会丢失）"
+        return 0
+      fi
       log_warn "强制断电 ${__name}（未保存数据会丢失）"
       vm_stop "$__name"
       ;;
@@ -125,4 +131,4 @@ EOF
   return 0
 }
 
-cli_cmd vm "虚拟机生命周期（list/info/start/shutdown/stop/reboot/ip/disks）" "vm [list|info|start|shutdown|stop|reboot|ip|disks] [-n NAME]"
+cli_cmd vm "虚拟机生命周期（list/info/start/shutdown/stop/reboot/ip/disks）" "vm [list|info|start|shutdown|stop|reboot|ip|disks] [-n NAME] [--apply]"
