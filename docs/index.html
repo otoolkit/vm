@@ -295,6 +295,7 @@
     <div class="logo"><span>🖥️</span> vmToolbox</div>
     <div class="nav-links">
       <a href="#features">特性</a>
+      <a href="#demos">演示</a>
       <a href="#quickstart">快速开始</a>
       <a href="#commands">命令</a>
       <a href="#extend">扩展</a>
@@ -467,10 +468,71 @@ vmtoolbox snapshot create -n &lt;vm&gt; -s pre-upgrade</div>
     </div>
   </section>
 
+  <!-- Demos -->
+  <section id="demos">
+    <div class="sec-head">
+      <div class="eyebrow"><b>02</b> &nbsp;live demos</div>
+      <h2 class="sec-title">实战演示</h2>
+      <p class="sec-sub">从环境自检到排障取材的完整调试路径——每张都是真实命令输出。</p>
+    </div>
+
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px">
+      <div>
+        <div class="shot"><img src="images/doctor.png" alt="doctor 环境自检" loading="lazy"></div>
+        <div class="shot-cap">doctor：缺什么工具、能不能跑，一条命令看清</div>
+      </div>
+      <div>
+        <div class="shot"><img src="images/vm-list.png" alt="虚拟机列表" loading="lazy"></div>
+        <div class="shot-cap">vm list：状态与 IP 一屏尽收</div>
+      </div>
+      <div>
+        <div class="shot"><img src="images/vm-info.png" alt="虚拟机详情" loading="lazy"></div>
+        <div class="shot-cap">vm info：单台配置、磁盘、快照数</div>
+      </div>
+      <div>
+        <div class="shot"><img src="images/health.png" alt="健康巡检" loading="lazy"></div>
+        <div class="shot-cap">health：OK / WARN / FAIL 分色，退出码直接进 cron</div>
+      </div>
+      <div>
+        <div class="shot"><img src="images/health-json.png" alt="JSON 巡检输出" loading="lazy"></div>
+        <div class="shot-cap">--json：明细走 stderr，stdout 只留一行 JSON</div>
+      </div>
+      <div>
+        <div class="shot"><img src="images/diag.png" alt="排障取材" loading="lazy"></div>
+        <div class="shot-cap">diag：取材落目录，失败项跳过不中断</div>
+      </div>
+      <div>
+        <div class="shot"><img src="images/logs.png" alt="查看客户机日志" loading="lazy"></div>
+        <div class="shot-cap">logs：I/O 延迟、agent 超时，日志尾部一眼看到</div>
+      </div>
+      <div>
+        <div class="shot"><img src="images/backup.png" alt="备份虚拟机" loading="lazy"></div>
+        <div class="shot-cap">backup：定义 + 磁盘一次落盘，末行打印备份路径</div>
+      </div>
+      <div>
+        <div class="shot"><img src="images/clean.png" alt="清理演练" loading="lazy"></div>
+        <div class="shot-cap">clean：默认演练——先看会删什么，再决定</div>
+      </div>
+      <div>
+        <div class="shot"><img src="images/space.png" alt="空间用量" loading="lazy"></div>
+        <div class="shot-cap">space：磁盘 / 备份 / 镜像库各占多少，去哪了</div>
+      </div>
+      <div>
+        <div class="shot"><img src="images/cheat.png" alt="排障速查卡" loading="lazy"></div>
+        <div class="shot-cap">cheat troubleshoot：排障路径速查，断网也能翻</div>
+      </div>
+    </div>
+
+    <div style="margin-top:40px" class="shot">
+      <img src="images/menu.png" alt="交互式菜单" loading="lazy">
+    </div>
+    <div class="shot-cap">交互菜单：选分组 → 选虚机 → 参数向导，危险动作默认演练</div>
+  </section>
+
   <!-- Quick start -->
   <section id="quickstart" style="background:var(--bg2); border-top:1px solid var(--border); border-bottom:1px solid var(--border);">
     <div class="sec-head">
-      <div class="eyebrow"><b>02</b> &nbsp;quick start</div>
+      <div class="eyebrow"><b>03</b> &nbsp;quick start</div>
       <h2 class="sec-title">快速开始</h2>
       <p class="sec-sub">三步上手。库随工程走，不需要先装 shellkit。</p>
     </div>
@@ -532,7 +594,7 @@ ln -s "$PWD/bin/vmtoolbox" ~/.local/bin/vmtoolbox</code></pre>
   <!-- Commands -->
   <section id="commands">
     <div class="sec-head">
-      <div class="eyebrow"><b>03</b> &nbsp;commands</div>
+      <div class="eyebrow"><b>04</b> &nbsp;commands</div>
       <h2 class="sec-title">命令一览</h2>
       <p class="sec-sub">20 个子命令，按运维场景分组。风险等级驱动「默认演练 + --apply」策略。</p>
     </div>
@@ -604,7 +666,7 @@ ln -s "$PWD/bin/vmtoolbox" ~/.local/bin/vmtoolbox</code></pre>
   <!-- Extend / Embed -->
   <section id="extend" style="background:var(--bg2); border-top:1px solid var(--border); border-bottom:1px solid var(--border);">
     <div class="sec-head">
-      <div class="eyebrow"><b>04</b> &nbsp;extend &amp; reference</div>
+      <div class="eyebrow"><b>05</b> &nbsp;extend &amp; reference</div>
       <h2 class="sec-title">扩展与引用</h2>
       <p class="sec-sub">给别人留钩子：插件丢文件即用，基础库一行 source。</p>
     </div>
@@ -671,7 +733,7 @@ backend none</div>
   <!-- Architecture -->
   <section id="arch">
     <div class="sec-head">
-      <div class="eyebrow"><b>05</b> &nbsp;architecture</div>
+      <div class="eyebrow"><b>06</b> &nbsp;architecture</div>
       <h2 class="sec-title">架构</h2>
       <p class="sec-sub">四层，每层只认下一层的接口。<code>vm_*</code> 是公开 API，破坏性改动升版本号。</p>
     </div>

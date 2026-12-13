@@ -38,7 +38,7 @@ jobs:
         run: |
           set -euo pipefail
           # 站内锚点必须存在
-          for anchor in features quickstart commands extend arch; do
+          for anchor in features demos quickstart commands extend arch; do
             grep -q "id=\"$anchor\"" docs/index.html || { echo "missing anchor #$anchor"; exit 1; }
             echo "anchor #$anchor OK"
           done
