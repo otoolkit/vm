@@ -41,11 +41,16 @@ jobs:
             grep -q "id=\"$anchor\"" docs/index.html || { echo "missing anchor #$anchor"; exit 1; }
             echo "anchor #$anchor OK"
           done
-          # 图片引用必须指向真实文件（本站无 PNG 时静默通过）
-          grep -oE 'src="images/[^"]+"' docs/index.html | sed 's/src="//;s/"//' | while read -r img; do
-            test -f "docs/$img" || { echo "broken image ref: $img"; exit 1; }
-            echo "ref $img OK"
-          done
+          # 图片引用必须指向真实文件（本站无 PNG 时静默通过；
+          # 无匹配时 grep 返回 1，pipefail 会误杀，所以先判断再校验）
+          if grep -q 'src="images/' docs/index.html; then
+            grep -oE 'src="images/[^"]+"' docs/index.html | sed 's/src="//;s/"//' | while read -r img; do
+              test -f "docs/$img" || { echo "broken image ref: $img"; exit 1; }
+              echo "ref $img OK"
+            done
+          else
+            echo "no image refs (terminal-frame site)"
+          fi
 
       - name: Check outbound links are https
         run: |
