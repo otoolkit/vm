@@ -1,0 +1,88 @@
+# vmToolbox llms.txt
+
+> 离线可用的虚拟机运维工具箱（Bash 3.2+，基于 shellkit）。覆盖备份/恢复/快照、离线部署/升级、健康巡检、日志排障、清理、空间分析、现场打包、客户机命令执行。
+> 本地入口 `./bin/vmtoolbox`；本文件的本地副本 `./bin/vmtoolbox llms`；站点 https://yi-nology.github.io/vmtoolbox/ ；源码 https://github.com/yi-nology/vmtoolbox
+
+## 给 AI 使用者的核心约定（先读这段）
+
+- **退出码即接口**：`0` 成功；`1` 一般错误（巡检命令=有 FAIL 项）；`2` 用法错；`3` 前置不满足（缺 virsh/qemu-img、非 TTY、目录不存在）；`4` 网络失败；`5` 校验失败（SHA256 不匹配）。
+- **stdout 只有数据，日志全在 stderr**。要解析就抓 stdout；`[INFO] [OK] [WARN] [ERROR]` 前缀的都在 stderr。
+- **危险动作默认演练**：`restore` / `clean` / `snapshot revert|delete` 只打印「将要做什么」，加 `--apply` 才真执行。给用户执行破坏性操作前先跑一遍演练。
+- **交互菜单需要 TTY**：无参数启动或 `menu` 在非 TTY 下返回 `3`。AI/脚本一律用子命令，不要走菜单。
+- **缺 `--name` 时**：TTY 下会列出虚拟机供选择；非 TTY 下报用法错（rc 2）。AI 必须显式传 `--name <vm>`（批量用 `exec --all`）。
+- **配置优先级**：显式参数 > 环境变量 > `config` 文件 > 内置默认值。
+- **完全离线**：只用本机 `virsh` / `qemu-img` / `ssh` / `tar`。缺工具时明确报错，不静默降级；先跑 `vmtoolbox doctor` 看哪些能力可用。
+- **子命令帮助**：`vmtoolbox <cmd> -h` 或 `vmtoolbox help <cmd>` 打印单命令用法；`vmtoolbox --help` 打印全部命令。
+
+## 命令速览（17 个）
+
+| 命令 | 动作 | 关键选项 | 风险 |
+|---|---|---|---|
+| `vm` | `list` `info` `start` `shutdown` `stop` `reboot` `ip` `disks` | `-n NAME` | low~medium |
+| `snapshot` | `create` `list` `revert` `delete` | `-n NAME` `-s SNAP` `--apply` | high（回滚/删） |
+| `backup` | `all` `vm` `config` `list` `verify` `prune` | `-n NAME` `-o DIR` `--apply`(prune) | medium |
+| `restore` | `vm` `config` `list` | `-n NAME` `-f DIR` `--apply` `--force` | high |
+| `deploy` | `preflight` `images` `create` `clone` | `--image FILE` `--from VM` `--cpu/--mem/--disk` `--full` `--no-start` | high |
+| `upgrade` | `precheck` `plan` `apply` `status` | `-n NAME` `--to VER` `--pkg-dir DIR` `--reboot` | high |
+| `health` | `all` `host` `vms` `storage` `services` | `-n NAME` | low（只读） |
+| `diag` | `vm` `host` `network` `all` | `-n NAME` `-o DIR` | low |
+| `logs` | `collect` `vm` `host` | `-n NAME` `-o DIR` `-t LINES` | low |
+| `clean` | `backups` `snapshots` `logs` `orphans` `all` | `--apply` `--older-than DAYS` | high |
+| `space` | `report` `analyze` `backups` | `-t TOP` | low |
+| `collect` | `bundle` `list` | `-o DIR` `--keep N` | low |
+| `exec` | 在客户机里执行命令 | `-n NAME` 或 `--all`，`-u USER`，`-- CMD...` | medium |
+| `cheat` | `all` `vm` `backup` `snapshot` `deploy` `upgrade` `troubleshoot` | — | low |
+| `doctor` | 工具链与环境自检 | — | low |
+| `menu` | 交互式主菜单（需 TTY） | — | low |
+| `version` | 版本信息 | — | low |
+
+## 常见任务 → 命令
+
+- **看有哪些虚机 / 状态 / IP**：`vmtoolbox vm list`；单台详情 `vmtoolbox vm info -n <vm>`
+- **备份一台**：`vmtoolbox backup vm -n <vm>`（全量 `backup all`；清单 `backup list`；校验 `backup verify [dir]`）
+- **恢复**：先 `vmtoolbox restore vm -n <vm> -f <dir>` 看演练，确认后加 `--apply`
+- **打快照（升级前保障）**：`vmtoolbox snapshot create -n <vm> -s pre-upgrade`
+- **从镜像建虚机**：镜像放 `VM_IMAGES_DIR`（默认 `/var/lib/vmtoolbox/images`）→ `vmtoolbox deploy create -n <name> --image base.qcow2 --cpu 2 --mem 2048 --disk 20`
+- **离线升级**：包放 `UPGRADE_PKG_DIR` → `upgrade precheck -n <vm>` → `upgrade apply -n <vm> --to <ver>` → `upgrade status`
+- **日常巡检（可进 cron）**：`vmtoolbox health all`（退出码 0=可接受，1=要处理）
+- **出事取材**：`vmtoolbox diag vm -n <vm>` 或一键 `vmtoolbox collect bundle`（产出 tar.gz 路径在 stdout）
+- **在客户机里跑命令**：`vmtoolbox exec -n <vm> -- uname -a`；批量 `exec --all -- df -h`
+- **清理**：先 `vmtoolbox clean backups`（演练）再 `--apply`
+- **不知道命令**：`vmtoolbox cheat <topic>`（离线速查卡）；本文件 `vmtoolbox llms`
+
+## 示例输出
+
+```
+$ vmtoolbox version
+vmtoolbox 0.1.0
+shellkit 1.13.0
+backend none          # libvirt | qemu | none（auto 探测）
+
+$ vmtoolbox backup vm -n web-01        # stdout 最后一行是备份目录
+/var/backups/vmtoolbox/backup-20260101120000
+
+$ vmtoolbox health all >/dev/null; echo $?
+1                                        # 有 FAIL 项
+```
+
+## 配置键（config 文件 / 环境变量同名）
+
+| 键 | 默认 | 说明 |
+|---|---|---|
+| `BACKUP_DIR` | `/var/backups/vmtoolbox` | 备份根目录 |
+| `VM_IMAGES_DIR` | `/var/lib/vmtoolbox/images` | 离线镜像库（qcow2/iso） |
+| `VM_DISK_DIR` | `/var/lib/libvirt/images` | 新建磁盘落点 |
+| `VM_BACKEND` | `auto` | `auto`/`libvirt`/`qemu` |
+| `VM_LIBVIRT_URI` | 空 | 如 `qemu:///system` |
+| `SSH_USER` / `SSH_KEY` / `SSH_OPTS` | `root` / 空 / `BatchMode+ConnectTimeout=5` | 客户机 SSH |
+| `UPGRADE_PKG_DIR` | `/var/lib/vmtoolbox/upgrade-pkgs` | 离线升级包目录 |
+| `HEALTH_*_THRESHOLD` | 85 等 | 巡检阈值（CPU/内存/磁盘/负载/备份年龄） |
+| `COLLECT_DIR` / `COLLECT_KEEP` | `/var/tmp/vmtoolbox` / 7 | 现场包目录与保留数 |
+
+## 局限与坑
+
+- 本机没装 `virsh`/`qemu-img` 时，后端类命令一律 rc=3 并提示装工具——不是 bug。
+- 客户机 IP 依赖 `qemu-guest-agent` 或 DHCP 租约；拿不到时 `vm ip` 返回 3，健康巡检记 WARN。
+- 在线备份的磁盘是**崩溃一致性**副本；要干净备份先 `vm shutdown` 或打快照（脚本会 WARN 提示）。
+- `restore` 恢复目标 VM 已存在时拒绝，需 `--force`（且目标必须关机）。
+- 菜单项、帮助文本与本文件如有出入，以 `vmtoolbox <cmd> -h` 与源码为准。

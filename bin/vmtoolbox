@@ -46,4 +46,26 @@ if [ "$#" -eq 0 ]; then
   set -- menu
 fi
 
+# 子命令级帮助（AI/脚本最常用）：
+#   vmtoolbox help <cmd>   或   vmtoolbox <cmd> -h / --help
+# 命令文件加载完、注册表就绪，所以放在这里、cli_run 之前。
+case "${1:-}" in
+  help)
+    if [ -z "${2:-}" ]; then
+      cli_usage_global
+      exit 0
+    fi
+    app_help_cmd "$2" || exit $?
+    exit 0
+    ;;
+esac
+if [ "$#" -ge 2 ] && cli_has "${1:-}"; then
+  case "$2" in
+    -h | --help)
+      app_help_cmd "$1" || exit $?
+      exit 0
+      ;;
+  esac
+fi
+
 cli_run "$@"

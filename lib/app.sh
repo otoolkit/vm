@@ -16,6 +16,33 @@ app_conf_load() {
   conf_init "$APP_CONF" || return $?
 }
 
+# app_help_cmd NAME —— 子命令级帮助：描述 + 用法 + 退出码约定
+# AI/脚本最常要的就是「这条命令怎么用」，总帮助里只有一行描述不够。
+app_help_cmd() {
+  local _vmx_name=${1:-} _vmx_i=0 _vmx_found=0 _vmx_prog="${SK_PROG:-vmtoolbox}"
+  while [ "$_vmx_i" -lt "${#SK_CLI_NAMES[@]}" ]; do
+    if [ "${SK_CLI_NAMES[$_vmx_i]}" = "$_vmx_name" ]; then
+      printf 'Usage: %s %s\n\n' "$_vmx_prog" \
+        "${SK_CLI_USAGES[$_vmx_i]:-$_vmx_name}"
+      printf '%s\n' "${SK_CLI_DESCS[$_vmx_i]:-}"
+      _vmx_found=1
+      break
+    fi
+    _vmx_i=$((_vmx_i + 1))
+  done
+  if [ "$_vmx_found" -eq 0 ]; then
+    log_error "no such command: $_vmx_name"
+    return "$SK_USAGE"
+  fi
+  printf '\n%s\n' \
+    "Exit codes: 0=ok 1=fail 2=usage 3=precondition 4=network 5=verify"
+  printf '%s\n' \
+    "Notes: stdout=data / logs=stderr; dangerous ops are dry-run (--apply to execute)"
+  printf '%s\n' \
+    "More: $_vmx_prog llms (AI reference) · $_vmx_prog --help (all commands)"
+  return 0
+}
+
 # 共享业务函数（后端、生命周期、快照、备份原语、菜单引擎）
 . "$APP_ROOT/lib/vm.sh"
 . "$APP_ROOT/lib/menu.sh"

@@ -38,3 +38,23 @@ assert_contains "$out" "backend" "version prints backend"
 # CASE: 未知子命令给出的错误不带栈
 out=$("$ENTRY" bogus 2>&1)
 assert_contains "$out" "no such command" "unknown command message is clear"
+
+# CASE: 子命令级帮助（AI 最常用入口）
+assert_exit_code 0 "$ENTRY" backup -h
+out=$("$ENTRY" backup -h 2>/dev/null)
+assert_contains "$out" "Usage: vmtoolbox backup" "cmd help prints usage line"
+assert_contains "$out" "Exit codes:" "cmd help prints exit code contract"
+
+assert_exit_code 0 "$ENTRY" help health
+out=$("$ENTRY" help health 2>/dev/null)
+assert_contains "$out" "健康巡检" "help <cmd> prints description"
+
+# CASE: 未知子命令帮助返回 SK_USAGE(2)
+assert_exit_code 2 "$ENTRY" help definitely-not-a-command
+
+# CASE: llms 打印 AI 参考
+assert_exit_code 0 "$ENTRY" llms
+out=$("$ENTRY" llms 2>/dev/null)
+assert_contains "$out" "vmToolbox llms.txt" "llms prints document title"
+assert_contains "$out" "退出码即接口" "llms contains AI conventions"
+assert_contains "$out" "常见任务" "llms contains task map"
