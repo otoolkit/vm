@@ -20,7 +20,12 @@ case "${1:-}" in
       printf ' Id Name State\n-------------------------\n  1 vm-a running\n  - vm-b shut off\n'
     fi
     ;;
-  domstate) printf 'running\n' ;;
+  domstate)
+    case "${2:-}" in
+      db-01) printf 'shut off\n' ;;
+      *) printf 'running\n' ;;
+    esac
+    ;;
   domuuid) printf 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\n' ;;
   dominfo)
     printf 'Name:           vm-a\nUUID:           x\nState:          running\n'
@@ -99,6 +104,7 @@ FAKE_DISK="$DISKDIR/vm-a.qcow2"
 : >"$FAKE_DISK"
 export FAKE_DISK
 export BACKUP_DIR="$BK" VM_DISK_DIR="$DISKDIR" VM_IMAGES_DIR="$IMGDIR" COLLECT_DIR="$COLL"
+export VM_STATE_DIR="$TEST_TMP_ROOT/state"
 
 # CASE: vm list 输出表格
 out=$("$ENTRY" vm list 2>/dev/null)
@@ -190,3 +196,37 @@ assert_exit_code 1 "$ENTRY" exec -n vm-a -- true 2>/dev/null
 out=$("$ENTRY" vm list 2>/dev/null)
 assert_not_contains "$out" "[INFO]" "no log on stdout"
 assert_not_contains "$out" "[ERROR]" "no log on stdout"
+
+# CASE: 操作历史——备份会记账，history 能翻出来
+out=$("$ENTRY" backup config 2>/dev/null)
+assert_ne "" "$out" "backup config produces a dir"
+out=$("$ENTRY" history 2>/dev/null)
+assert_contains "$out" "TIME" "history prints table header"
+assert_contains "$out" "backup" "history records the backup op"
+out=$("$ENTRY" history -n no-such-vm 2>/dev/null)
+assert_not_contains "$out" "backup|" "history filters by vm name"
+
+# CASE: vm delete 默认演练——列计划但不动磁盘
+out=$("$ENTRY" vm delete -n db-01 2>&1)
+assert_contains "$out" "删除计划" "delete shows a plan"
+assert_contains "$out" "演练" "delete is dry-run by default"
+assert_true test -f "$FAKE_DISK"
+
+# CASE: vm delete --keep-disks 计划里标注保留
+out=$("$ENTRY" vm delete -n db-01 --keep-disks 2>&1)
+assert_contains "$out" "keep-disks" "keep-disks shown in plan"
+
+# CASE: network 命令出表头
+out=$("$ENTRY" network list 2>/dev/null)
+assert_contains "$out" "NETWORK" "network list prints header"
+out=$("$ENTRY" network vm -n vm-a 2>/dev/null)
+assert_contains "$out" "vm-a" "network vm shows the vm"
+assert_contains "$out" "IP" "network vm shows ip line"
+
+# CASE: snapshot list --all 全局清单
+out=$("$ENTRY" snapshot list --all 2>/dev/null)
+assert_contains "$out" "===" "snapshot --all groups by vm"
+
+# CASE: 未知网络动作给建议
+out=$("$ENTRY" network lst 2>&1)
+assert_contains "$out" "你是想输入" "network suggests near action"

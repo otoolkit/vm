@@ -147,7 +147,7 @@ _menu_is_risky() {
     *" --apply "*) return 0 ;;
     *" upgrade apply "*) return 0 ;;
     *" exec "*) return 0 ;;
-    *" vm stop "* | *" vm shutdown "* | *" vm reboot "*) return 0 ;;
+    *" vm stop "* | *" vm shutdown "* | *" vm reboot "* | *" vm delete "*) return 0 ;;
   esac
   return 1
 }

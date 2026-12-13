@@ -21,11 +21,13 @@ menu_register_defaults() {
   menu_add "虚拟机" "优雅关机" "vmtoolbox vm shutdown"
   menu_add "虚拟机" "强制断电" "vmtoolbox vm stop"
   menu_add "虚拟机" "重启虚拟机" "vmtoolbox vm reboot"
+  menu_add "虚拟机" "删除虚拟机（演练）" "vmtoolbox vm delete"
 
   menu_add "快照" "创建快照" "vmtoolbox snapshot create"
   menu_add "快照" "快照列表" "vmtoolbox snapshot list"
   menu_add "快照" "回滚到快照" "vmtoolbox snapshot revert"
   menu_add "快照" "删除快照" "vmtoolbox snapshot delete"
+  menu_add "快照" "全部快照清单（--all）" "vmtoolbox snapshot list --all"
 
   menu_add "备份与恢复" "备份全部虚拟机" "vmtoolbox backup all"
   menu_add "备份与恢复" "备份单台虚拟机" "vmtoolbox backup vm"
@@ -37,7 +39,7 @@ menu_register_defaults() {
   menu_add "部署" "部署预检（资源/镜像）" "vmtoolbox deploy preflight"
   menu_add "部署" "查看离线镜像库" "vmtoolbox deploy images"
   menu_add "部署" "从镜像创建虚拟机" "vmtoolbox deploy create"
-  menu_add "部署" "克隆现有虚拟机" "vmtoolbox deploy clone"
+  menu_add "部署" "克隆现有虚拟机（可选快照）" "vmtoolbox deploy clone"
 
   menu_add "升级" "升级预检" "vmtoolbox upgrade precheck"
   menu_add "升级" "打印升级步骤" "vmtoolbox upgrade plan"
@@ -66,6 +68,10 @@ menu_register_defaults() {
   menu_add "现场与执行" "查看现场包列表" "vmtoolbox collect list"
   menu_add "现场与执行" "在虚拟机内执行命令" "vmtoolbox exec"
 
+  menu_add "网络与历史" "网络概况" "vmtoolbox network all"
+  menu_add "网络与历史" "虚拟机网卡与 IP" "vmtoolbox network vm"
+  menu_add "网络与历史" "DHCP 租约" "vmtoolbox network leases"
+  menu_add "网络与历史" "操作历史" "vmtoolbox history"
   menu_add "工具箱" "工具链自检" "vmtoolbox doctor"
   menu_add "工具箱" "离线速查卡" "vmtoolbox cheat all"
   menu_add "工具箱" "版本信息" "vmtoolbox version"

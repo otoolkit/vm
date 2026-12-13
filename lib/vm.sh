@@ -673,6 +673,33 @@ vm_suggest_action() {
   return 0
 }
 
+# ---------- 操作历史 ----------
+# 记录格式（history.log，管道分隔）：时间|动作|虚拟机|详情
+# 尽力而为：写不进不阻断主流程（历史是附属品，不是事务的一部分）。
+
+# vm_history_add OP VM DETAIL —— 追加一条操作历史
+vm_history_add() {
+  local _vmx_op=${1:-} _vmx_vm=${2:-} _vmx_detail=${3:-} _vmx_dir="" _vmx_log=""
+  [ -n "$_vmx_op" ] || return 0
+  vm_state_dir _vmx_dir || return 0
+  fs_ensure_dir "$_vmx_dir" 755 || return 0
+  _vmx_log="$_vmx_dir/history.log"
+  printf '%s|%s|%s|%s\n' "$(date '+%F %T')" "$_vmx_op" "$_vmx_vm" "$_vmx_detail" \
+    >>"$_vmx_log" 2>/dev/null || true
+  return 0
+}
+
+# vm_history_file OUTVAR —— 历史文件路径
+vm_history_file() {
+  local _vmx_tgt=${1:-} _vmx_dir=""
+  if [ -z "$_vmx_tgt" ]; then
+    return "$SK_USAGE"
+  fi
+  vm_state_dir _vmx_dir || return $?
+  _vm_out "$_vmx_tgt" "$_vmx_dir/history.log"
+  return 0
+}
+
 # ---------- 输入校验（薄封装 shellkit validate_*，统一中文报错 + SK_USAGE）----------
 
 # vm_req LABEL VALUE —— 非空

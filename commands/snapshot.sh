@@ -5,13 +5,14 @@
 # revert/delete 默认演练，--apply 才动手。
 
 cmd_snapshot() {
-  local __name="" __snap="" __desc="" __apply="" __action=""
+  local __name="" __snap="" __desc="" __apply="" __all="" __action=""
 
   cli_opt_init
   cli_opt __name --name -n 1
   cli_opt __snap --snap -s 1
   cli_opt __desc --desc -d 1
   cli_opt __apply --apply
+  cli_opt __all --all
   cli_opts "$@" || return $?
 
   app_conf_load || return $?
@@ -27,13 +28,13 @@ cmd_snapshot() {
 
   vm_need_backend libvirt || return $?
 
-  if [ -z "$__name" ]; then
+  if [ -z "$__name" ] && [ -z "$__all" ]; then
     if ! vm_ask_name __name "选择虚拟机"; then
-      log_error "需要 --name <虚拟机>（或在交互终端里运行）"
+      log_error "需要 --name <虚拟机> 或 --all（或在交互终端里运行）"
       return "$SK_USAGE"
     fi
   fi
-  if ! vm_exists "$__name"; then
+  if [ -n "$__name" ] && ! vm_exists "$__name"; then
     log_error "虚拟机不存在: $__name"
     return "$SK_PRECOND"
   fi
@@ -46,15 +47,36 @@ cmd_snapshot() {
       vm_req_name "快照名" "$__snap" || return $?
       log_info "创建快照: $__name / $__snap"
       vm_snap_create "$__name" "$__snap" "$__desc" || return $?
+      vm_history_add "snapshot.create" "$__name" "$__snap"
       log_info "下一步: vmtoolbox snapshot list -n $__name"
       ;;
     list)
-      printf '=== 快照: %s ===\n' "$__name"
       if ! os_has_cmd virsh; then
         printf '\n'
         return "$SK_PRECOND"
       fi
-      # 全表输出：名字/创建时间/状态
+      if [ -n "$__all" ]; then
+        # 全局清单：每台 VM 一节（有快照才输出）
+        local __n="" __any=0
+        while IFS= read -r __n || [ -n "$__n" ]; do
+          [ -n "$__n" ] || continue
+          local __out=""
+          __out=$(vm_virsh snapshot-list "$__n" 2>/dev/null | sed '1,2d' | sed '/^$/d')
+          if [ -n "$__out" ]; then
+            __any=1
+            printf '%s\n' "=== $__n ==="
+            printf '%s\n' "$__out" |
+              awk '{printf "  %-28s %-24s %s\n", $1, $2, $3}'
+          fi
+        done <<EOF
+$(vm_list)
+EOF
+        if [ "$__any" -eq 0 ]; then
+          printf '%s\n' "(所有虚拟机都没有快照)"
+        fi
+        return 0
+      fi
+      printf '=== 快照: %s ===\n' "$__name"
       vm_virsh snapshot-list "$__name" 2>/dev/null |
         sed '1,2d' |
         awk 'NF {printf "  %-28s %-24s %s\n", $1, $2, $3}'
@@ -86,6 +108,7 @@ cmd_snapshot() {
       fi
       vm_snap_revert "$__name" "$__snap" || return $?
       vm_start "$__name" || true
+      vm_history_add "snapshot.revert" "$__name" "$__snap"
       log_ok "已回滚并重启: $__name ← $__snap"
       ;;
     delete)
@@ -99,6 +122,7 @@ cmd_snapshot() {
       fi
       lock_acquire vmtoolbox-snapshot 10 || return $?
       vm_snap_delete "$__name" "$__snap" || return $?
+      vm_history_add "snapshot.delete" "$__name" "$__snap"
       log_ok "快照已删除"
       ;;
   esac
@@ -148,4 +172,4 @@ EOF
   return 0
 }
 
-cli_cmd snapshot "虚拟机快照管理（create/list/revert/delete）" "snapshot [create|list|revert|delete] [-n NAME] [-s SNAP] [-d DESC] [--apply]"
+cli_cmd snapshot "虚拟机快照管理（create/list/revert/delete）" "snapshot [create|list|revert|delete] [-n NAME] [--all] [-s SNAP] [-d DESC] [--apply]"

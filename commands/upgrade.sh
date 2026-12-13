@@ -241,6 +241,7 @@ EOS
   } >>"$__log" 2>/dev/null || true
 
   if [ "$__rc" -eq 0 ]; then
+    vm_history_add "upgrade.apply" "$__name" "to=${__to:-?} rc=$__rc"
     log_ok "升级执行完成: ${__name}（记录见 ${__log}）"
     log_info "下一步: vmtoolbox upgrade status"
   else

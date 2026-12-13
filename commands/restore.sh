@@ -215,8 +215,9 @@ EOF
   fi
 
   vm_define_file "$__xml" || return $?
+  vm_history_add "restore" "$__name" "$__dir"
   log_ok "虚拟机已恢复: $__name"
-  log_info "下一步: vmtoolbox vm info -n $__name（确认后可 vm start）"
+  log_info "下一步: vmtoolbox vm info -n ${__name}（确认后可 vm start）"
   return 0
 }
 

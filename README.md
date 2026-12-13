@@ -23,7 +23,7 @@
 ```bash
 cp config.example config      # 按需改 BACKUP_DIR / SSH_* / 阈值
 ./bin/vmtoolbox doctor        # 工具链自检
-./bin/vmtoolbox --help        # 20 个子命令
+./bin/vmtoolbox --help        # 22 个子命令
 ./bin/vmtoolbox               # 无参数 = 交互菜单（需要终端）
 ./bin/vmtoolbox cheat         # 离线命令速查卡
 ```
@@ -54,7 +54,7 @@ curl -fsSL https://raw.githubusercontent.com/yi-nology/vmtoolbox/main/install.sh
 
 | 命令 | 作用 | 常用动作 |
 |---|---|---|
-| `vm` | 虚拟机生命周期 | `list` `info` `start` `shutdown` `stop` `reboot` `ip` `disks`（`stop` 需 `--apply`） |
+| `vm` | 虚拟机生命周期 | `list` `info` `start` `shutdown` `stop` `reboot` `ip` `disks` `delete`（`stop`/`delete` 需 `--apply`） |
 | `snapshot` | 快照管理 | `create` `list` `revert` `delete`（回滚/删除需 `--apply`） |
 | `backup` | 离线备份 | `all` `vm` `config` `list` `verify` `prune` |
 | `restore` | 从备份恢复 | `vm` `config` `list`（默认演练，`--apply` 才动手） |
@@ -73,6 +73,8 @@ curl -fsSL https://raw.githubusercontent.com/yi-nology/vmtoolbox/main/install.sh
 | `llms` | 打印 AI 参考文档（同 `docs/llms.txt`） | |
 | `api` | 打印公开 API 文档 | |
 | `embed` | 嵌出基础库（`to DIR` / `api`） | |
+| `history` | 操作历史（按 VM 过滤） | |
+| `network` | 网络情况（list/vm/leases/all） | |
 | `version` | 版本信息 | |
 
 ## 典型工作流

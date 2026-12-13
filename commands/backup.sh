@@ -81,6 +81,7 @@ EOF
   esac
 
   vm_backup_write_manifest "$__dir" "$__action" || true
+  vm_history_add "backup" "$__action" "$__dir"
   log_ok "备份完成: $__dir"
   log_info "下一步: vmtoolbox backup verify $__dir"
   printf '%s\n' "$__dir"

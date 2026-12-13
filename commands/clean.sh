@@ -26,6 +26,7 @@ cmd_clean() {
   local __rc=0
   if [ -n "$__apply" ]; then
     lock_acquire vmtoolbox-clean 10 || return $?
+    vm_history_add "clean" "-" "$__action"
   fi
   case "$__action" in
     backups)

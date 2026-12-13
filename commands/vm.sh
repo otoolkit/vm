@@ -5,19 +5,20 @@
 # 数据走 stdout，进度走 log_*。缺 --name 且可交互时会列出清单让用户挑。
 
 cmd_vm() {
-  local __name="" __action="" __s="" __ip="" __u="" __disks="" __xml="" __apply=""
+  local __name="" __action="" __s="" __ip="" __u="" __disks="" __xml="" __apply="" __keep=""
   cli_opt_init
   cli_opt __name --name -n 1
   cli_opt __apply --apply
+  cli_opt __keep --keep-disks
   cli_opts "$@" || return $?
 
   app_conf_load || return $?
 
   __action=${SK_OPTS_LEFT[0]:-list}
   case "$__action" in
-    list | info | start | shutdown | stop | reboot | ip | disks) ;;
+    list | info | start | shutdown | stop | reboot | ip | disks | delete) ;;
     *)
-      vm_suggest_action "$__action" list info start shutdown stop reboot ip disks
+      vm_suggest_action "$__action" list info start shutdown stop reboot ip disks delete
       return "$SK_USAGE"
       ;;
   esac
@@ -46,11 +47,13 @@ cmd_vm() {
       ;;
     start)
       log_info "启动 $__name"
-      vm_start "$__name"
+      vm_start "$__name" || return $?
+      vm_history_add "vm.start" "$__name" ""
       ;;
     shutdown)
       log_info "优雅关机 $__name"
-      vm_shutdown "$__name"
+      vm_shutdown "$__name" || return $?
+      vm_history_add "vm.shutdown" "$__name" ""
       ;;
     stop)
       # 强制断电是 README 承诺的危险动作：默认演练，--apply 才真动手
@@ -59,11 +62,13 @@ cmd_vm() {
         return 0
       fi
       log_warn "强制断电 ${__name}（未保存数据会丢失）"
-      vm_stop "$__name"
+      vm_stop "$__name" || return $?
+      vm_history_add "vm.stop" "$__name" "force"
       ;;
     reboot)
       log_info "重启 $__name"
-      vm_reboot "$__name"
+      vm_reboot "$__name" || return $?
+      vm_history_add "vm.reboot" "$__name" ""
       ;;
     ip)
       vm_ip __ip "$__name"
@@ -75,6 +80,9 @@ cmd_vm() {
         return "$SK_PRECOND"
       fi
       ;;
+    delete)
+      cmd_vm_delete "$__name" "$__apply" "$__keep"
+      ;;
     disks)
       vm_disks __disks "$__name"
       if [ -n "$__disks" ]; then
@@ -85,6 +93,59 @@ cmd_vm() {
       fi
       ;;
   esac
+}
+
+# cmd_vm_delete NAME APPLY KEEPDISKS —— 删除虚拟机（默认演练）
+# apply 时：删域定义 + 删磁盘文件（--keep-disks 只删定义）。运行中拒绝。
+cmd_vm_delete() {
+  local __name=${1:-} __apply=${2:-} __keep=${3:-}
+  local __disks="" __d="" __sz=0 __total=0
+
+  if vm_is_running "$__name" 2>/dev/null; then
+    log_error "虚拟机在运行，先关机再删除: ${__name}（vm shutdown -n ${__name}）"
+    return "$SK_PRECOND"
+  fi
+  vm_disks __disks "$__name"
+
+  printf '=== 删除计划: %s ===\n' "$__name"
+  printf '  %-6s %s\n' "域" "virsh undefine $__name"
+  if [ -n "$__keep" ]; then
+    printf '  %-6s %s\n' "磁盘" "（--keep-disks，保留）"
+  else
+    while IFS= read -r __d || [ -n "$__d" ]; do
+      [ -n "$__d" ] || continue
+      [ -f "$__d" ] || continue
+      vm_file_size __sz "$__d"
+      __total=$((__total + __sz))
+      printf '  %-6s %s（%s）\n' "磁盘" "$__d" "$(vm_human_size "$__sz")"
+    done <<EOF
+$__disks
+EOF
+    printf '  合计释放: %s\n' "$(vm_human_size "$__total")"
+  fi
+
+  if [ -z "$__apply" ]; then
+    log_warn "演练模式（未删除）；加 --apply 才真删"
+    return 0
+  fi
+
+  lock_acquire vmtoolbox-vm 10 || return $?
+
+  if [ -z "$__keep" ]; then
+    while IFS= read -r __d || [ -n "$__d" ]; do
+      [ -n "$__d" ] || continue
+      [ -f "$__d" ] || continue
+      log_info "删除磁盘: $__d"
+      run --no-die rm -f "$__d" || return $?
+    done <<EOF
+$__disks
+EOF
+  fi
+  vm_undefine "$__name" || return $?
+  vm_history_add "vm.delete" "$__name" "${__keep:+keep-disks }disks=$__total"
+  log_ok "已删除: $__name"
+  log_info "历史记录: vmtoolbox history -n $__name"
+  return 0
 }
 
 # cmd_vm_list —— 表格：NAME STATE IP

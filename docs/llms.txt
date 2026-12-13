@@ -20,15 +20,15 @@
 - **完全离线**：只用本机 `virsh` / `qemu-img` / `ssh` / `tar`。缺工具时明确报错，不静默降级；先跑 `vmtoolbox doctor` 看哪些能力可用。
 - **子命令帮助**：`vmtoolbox <cmd> -h` 或 `vmtoolbox help <cmd>` 打印单命令用法；`vmtoolbox --help` 打印全部命令。
 
-## 命令速览（20 个）
+## 命令速览（22 个）
 
 | 命令 | 动作 | 关键选项 | 风险 |
 |---|---|---|---|
-| `vm` | `list` `info` `start` `shutdown` `stop` `reboot` `ip` `disks` | `-n NAME` `--apply`(stop) | low~medium |
-| `snapshot` | `create` `list` `revert` `delete` | `-n NAME` `-s SNAP` `--apply` | high（回滚/删） |
+| `vm` | `list` `info` `start` `shutdown` `stop` `reboot` `ip` `disks` `delete` | `-n NAME` `--apply`(stop/delete) `--keep-disks` | low~high(delete) |
+| `snapshot` | `create` `list` `revert` `delete` | `-n NAME` `--all` `-s SNAP` `--apply` | high（回滚/删） |
 | `backup` | `all` `vm` `config` `list` `verify` `prune` | `-n NAME` `-o DIR` `--apply`(prune) | medium |
 | `restore` | `vm` `config` `list` | `-n NAME` `-f DIR` `--apply` `--force` | high |
-| `deploy` | `preflight` `images` `create` `clone` | `--image FILE` `--from VM` `--cpu/--mem/--disk` `--full` `--no-start` | high |
+| `deploy` | `preflight` `images` `create` `clone` | `--image FILE` `--from VM` `--snapshot SNAP` `--live` `--cpu/--mem/--disk` `--full` | high |
 | `upgrade` | `precheck` `plan` `apply` `status` | `-n NAME` `--to VER` `--pkg-dir DIR` `--reboot` | high |
 | `health` | `all` `host` `vms` `storage` `services` | `-n NAME` `--json` | low（只读） |
 | `diag` | `vm` `host` `network` `all` | `-n NAME` `-o DIR` | low |
@@ -44,6 +44,8 @@
 | `version` | 版本信息 | — | low |
 | `api` | 打印 vm_* 公开库 API（嵌入方用） | — | low |
 | `embed` | 嵌出基础库到别的工程（`to DIR` \| `api`） | `--force` | low |
+| `history` | 操作历史（创建/删除/备份/快照…） | `-n VM` `-t N` | low |
+| `network` | 网络情况总览（list/vm/leases/all） | `-n VM` | low（只读） |
 
 ## 常见任务 → 命令
 
@@ -57,6 +59,12 @@
 - **出事取材**：`vmtoolbox diag vm -n <vm>` 或一键 `vmtoolbox collect bundle`（产出 tar.gz 路径在 stdout）
 - **在客户机里跑命令**：`vmtoolbox exec -n <vm> -- uname -a`；批量 `exec --all -- df -h`
 - **清理**：先 `vmtoolbox clean backups`（演练）再 `--apply`
+- **删除一台虚机**：`vmtoolbox vm delete -n <vm>`（演练列清单）→ 加 `--apply`；只要定义不要磁盘加 `--keep-disks`
+- **从已有快照开新机**：`vmtoolbox deploy clone --from <vm> --snapshot <snap> --name <new>`（临时快照护航，源机状态自动复位）
+- **运行中直接克隆**：`vmtoolbox deploy clone --from <vm> --name <new> --live`（崩溃一致性，源机不停）
+- **看网络情况**：`vmtoolbox network all`（网络/网卡 IP/DHCP 租约）；`network vm -n <vm>` 单台
+- **操作历史**：`vmtoolbox history -n <vm>`（谁在何时创建/删除/备份/快照过）
+- **全部快照清单**：`vmtoolbox snapshot list --all`
 - **嵌入到别的工程**：`vmtoolbox embed to <dir>`（拷 lib/vm.sh + shellkit + API.md）
 - **机器可读巡检**：`vmtoolbox health all --json`（stdout 单行 JSON，明细在 stderr）
 - **不知道命令**：`vmtoolbox cheat <topic>`（离线速查卡）；本文件 `vmtoolbox llms`

@@ -18,6 +18,8 @@ cmd_deploy() {
   cli_opt __net --net "" 1
   cli_opt __full --full
   cli_opt __nostart --no-start
+  cli_opt __snap --snapshot -s 1
+  cli_opt __live --live
   cli_opts "$@" || return $?
 
   app_conf_load || return $?
@@ -49,7 +51,7 @@ cmd_deploy() {
       cmd_deploy_create "$__name" "$__image" "$__cpu" "$__mem" "$__disk" "$__net" "$__full" "$__nostart"
       ;;
     clone)
-      cmd_deploy_clone "$__from" "$__name" "$__full"
+      cmd_deploy_clone "$__from" "$__name" "$__full" "$__snap" "$__live"
       ;;
   esac
 }
@@ -282,6 +284,7 @@ EOF
     log_ok "虚拟机已启动: $__name"
   fi
 
+  vm_history_add "deploy.create" "$__name" "cpu=$__cpu_ok mem=$__mem_ok disk=$__disk_ok image=$__image"
   log_info "下一步: vmtoolbox vm info -n $__name"
   printf '%s\n' "$__name"
   return 0
@@ -289,10 +292,9 @@ EOF
 
 # cmd_deploy_clone —— 克隆现有虚拟机
 cmd_deploy_clone() {
-  local __from=${1:-} __name=${2:-} __full=${3:-}
-  local __disksdir="" __diskdir="" __srcxml="" __s="" __base="" __n=0
-  local __oldfile="" __newfile="" __newname=""
-  local __sdisks="" __nxml=""
+  local __from=${1:-} __name=${2:-} __full=${3:-} __snap=${4:-} __live=${5:-}
+  local __disksdir="" __srcxml="" __s="" __base="" __n=0
+  local __newfile="" __sdisks="" __nxml="" __tmp_snap="" __rc=0
 
   if [ -z "$__from" ] || [ -z "$__name" ]; then
     if [ -t 0 ]; then
@@ -300,9 +302,18 @@ cmd_deploy_clone() {
       [ -n "$__name" ] || ask __name "新虚拟机名称" "clone-$(vm_ts | tail -c 9)" "" || return $?
     fi
   fi
+  # 交互补问：要不要基于某个快照（留空=拷当前磁盘）
+  if [ -t 0 ] && [ -z "$__snap" ] && [ -z "$__live" ] && [ -n "$__from" ]; then
+    ask __snap "源快照名（留空=直接拷当前磁盘）" "" "" || true
+  fi
   if [ -z "$__from" ] || [ -z "$__name" ]; then
     log_error "需要 --from <源VM> --name <新VM>"
     return "$SK_USAGE"
+  fi
+  vm_req_name "源虚拟机名" "$__from" || return $?
+  vm_req_name "新虚拟机名" "$__name" || return $?
+  if [ -n "$__snap" ]; then
+    vm_req_name "快照名" "$__snap" || return $?
   fi
   if ! vm_exists "$__from" 2>/dev/null; then
     log_error "源虚拟机不存在: $__from"
@@ -312,8 +323,12 @@ cmd_deploy_clone() {
     log_error "目标虚拟机已存在: $__name"
     return "$SK_PRECOND"
   fi
-  if vm_is_running "$__from" 2>/dev/null; then
-    log_error "源虚拟机在运行，先关机再克隆: $__from"
+  if [ -n "$__snap" ] && vm_is_running "$__from" 2>/dev/null; then
+    log_error "从快照克隆需要源虚拟机关机: ${__from}（在线拷贝请用 --live）"
+    return "$SK_PRECOND"
+  fi
+  if [ -z "$__live" ] && [ -z "$__snap" ] && vm_is_running "$__from" 2>/dev/null; then
+    log_error "源虚拟机在运行，先关机再克隆（或用 --live 在线拷贝）: $__from"
     return "$SK_PRECOND"
   fi
   lock_acquire vmtoolbox-deploy 10 || return $?
@@ -322,9 +337,40 @@ cmd_deploy_clone() {
   __srcxml=$(vm_domxml __s "$__from") || return $?
   __sdisks=$(vm_disks __s "$__from")
 
-  log_info "克隆: $__from → $__name"
+  # 基于快照克隆：临时快照护航 —— 记录当前 → 回滚到目标快照 → 拷盘 → 滚回 → 删临时
+  if [ -n "$__snap" ]; then
+    __tmp_snap="vmtoolbox-preclone-$(vm_ts)"
+    log_info "创建临时快照护航: $__tmp_snap"
+    vm_snap_create "$__from" "$__tmp_snap" "clone guard" || {
+      rm -f "$__srcxml"
+      return $?
+    }
+    log_info "回滚到目标快照: $__snap"
+    if ! run --no-die vm_virsh snapshot-revert "$__from" "$__snap"; then
+      log_error "回滚到快照失败: ${__snap}（源机未被改动，安全）"
+      vm_snap_delete "$__from" "$__tmp_snap" || true
+      rm -f "$__srcxml"
+      return "$SK_ERR"
+    fi
+    # 快照带运行态时 revert 会把源机拉起来；拷盘前先确保关机
+    if vm_is_running "$__from" 2>/dev/null; then
+      vm_shutdown "$__from" || true
+      local __i=0
+      while vm_is_running "$__from" && [ "$__i" -lt 15 ]; do
+        sleep 1
+        __i=$((__i + 1))
+      done
+      vm_is_running "$__from" 2>/dev/null && vm_stop "$__from" || true
+    fi
+  fi
 
-  # 拷磁盘
+  if [ -n "$__live" ]; then
+    log_warn "在线拷贝为崩溃一致性副本（源机不停机；要干净状态先关机或用快照）"
+  fi
+  log_info "克隆: $__from → $__name${__snap:+（快照 ${__snap}）}"
+
+  # 拷磁盘（失败也必须先把源机滚回临时快照）
+  __rc=0
   while IFS= read -r __s || [ -n "$__s" ]; do
     [ -n "$__s" ] || continue
     [ -f "$__s" ] || continue
@@ -332,25 +378,42 @@ cmd_deploy_clone() {
     __newfile="$__disksdir/$__name-${__base}"
     if [ -e "$__newfile" ]; then
       log_error "目标磁盘已存在: $__newfile"
-      rm -f "$__srcxml"
-      return "$SK_PRECOND"
+      __rc=$SK_PRECOND
+      break
     fi
     log_info "拷贝磁盘: $__base"
     if os_has_cmd qemu-img; then
-      run qemu-img convert -O qcow2 "$__s" "$__newfile" || {
-        rm -f "$__srcxml"
-        return $?
+      run --no-die qemu-img convert -O qcow2 "$__s" "$__newfile" || {
+        __rc=$?
+        break
       }
     else
-      run cp "$__s" "$__newfile" || {
-        rm -f "$__srcxml"
-        return $?
+      run --no-die cp "$__s" "$__newfile" || {
+        __rc=$?
+        break
       }
     fi
     __n=$((__n + 1))
   done <<EOF
 $__sdisks
 EOF
+
+  # 源机状态复位（无论成败）
+  if [ -n "$__tmp_snap" ]; then
+    log_info "恢复源机状态: $__tmp_snap"
+    if ! run --no-die vm_virsh snapshot-revert "$__from" "$__tmp_snap"; then
+      log_error "源机复位失败！可能停在快照 $__snap 上，手动执行:"
+      log_error "  virsh snapshot-revert $__from $__tmp_snap"
+      rm -f "$__srcxml"
+      return "$SK_ERR"
+    fi
+    vm_snap_delete "$__from" "$__tmp_snap" || true
+  fi
+
+  if [ "$__rc" -ne 0 ]; then
+    rm -f "$__srcxml"
+    return "$__rc"
+  fi
 
   # XML 变换：新名、去 uuid/mac、改磁盘路径
   __nxml="${TMPDIR:-/tmp}/vmtoolbox-clone-$__name.xml"
@@ -359,7 +422,6 @@ EOF
       -e '/<mac address=/d' \
       "$__srcxml" >"$__nxml"
 
-  # 磁盘 source 路径替换
   while IFS= read -r __s || [ -n "$__s" ]; do
     [ -n "$__s" ] || continue
     [ -f "$__s" ] || continue
@@ -375,9 +437,11 @@ EOF
     return $?
   }
   rm -f "$__srcxml" "$__nxml"
-  log_ok "克隆完成: ${__name}（$__n 个磁盘）"
+  log_ok "克隆完成: ${__name}（$__n 个磁盘${__snap:+，来自快照 $__snap}${__live:+，在线}）"
+  vm_history_add "deploy.clone" "$__name" "from=$__from${__snap:+ snap=$__snap}${__live:+ live=1}"
+  log_info "下一步: vmtoolbox vm info -n $__name"
   printf '%s\n' "$__name"
   return 0
 }
 
-cli_cmd deploy "离线部署（preflight/images/create/clone）" "deploy [preflight|images|create|clone] [-n NAME] [--image FILE] [--from VM] [--cpu N] [--mem MB] [--disk GB] [--full] [--no-start]"
+cli_cmd deploy "离线部署（preflight/images/create/clone）" "deploy [preflight|images|create|clone] [-n NAME] [--image FILE] [--from VM] [--snapshot SNAP] [--live] [--cpu N] [--mem MB] [--disk GB] [--full] [--no-start]"

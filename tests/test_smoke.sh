@@ -13,7 +13,7 @@ assert_eq "$want" "$out" "--version prints the project version"
 # CASE: --help 退出码 0 且列出全部子命令
 assert_exit_code 0 "$ENTRY" --help
 out=$("$ENTRY" --help 2>/dev/null)
-for c in menu vm snapshot backup restore deploy upgrade health diag logs clean space collect exec cheat doctor version api embed llms; do
+for c in menu vm snapshot backup restore deploy upgrade health diag logs clean space collect exec cheat doctor version api embed llms history network; do
   assert_contains "$out" "$c" "help lists command $c"
 done
 
