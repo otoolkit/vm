@@ -36,7 +36,7 @@ cmd_space() {
 
 # cmd_space_report —— 宿主机 + 各 VM 磁盘 + 目录
 cmd_space_report() {
-  local __diskdir="" __root="" __imgdir="" __cdir="" __n="" __d="" __sz=0 __vs=""
+  local __diskdir="" __root="" __imgdir="" __cdir="" __n="" __d="" __sz=0 __vs="" __vb=""
 
   printf '=== 宿主机挂载点 ===\n'
   df -h 2>/dev/null | awk 'NR==1 || $NF=="/" || $NF ~ /var|home/' | sed 's/^/  /'
@@ -64,11 +64,13 @@ cmd_space_report() {
       [ -f "$__d" ] || continue
       vm_file_size __sz "$__d"
       __vs=""
-      if os_has_cmd qemu-img; then
-        __vs=$(qemu-img info "$__d" 2>/dev/null | awk -F'[( )]+' '/virtual size/ {print $4}')
-        [ -n "$__vs" ] || __vs="-"
+      __vb=$(vm_qemu_virtual_bytes "$__d")
+      if [ -n "$__vb" ]; then
+        __vs=$(vm_human_size "$__vb")
+      else
+        __vs="-"
       fi
-      printf '%-24s %10s %10s %s\n' "$__n" "$(vm_human_size "$__sz")" "${__vs:--}" "$__d"
+      printf '%-24s %10s %10s %s\n' "$__n" "$(vm_human_size "$__sz")" "$__vs" "$__d"
     done <<EOF
 $__disks
 EOF

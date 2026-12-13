@@ -119,7 +119,7 @@ vm_new_backup_dir() {
 # ---------- 后端与工具 ----------
 
 # vm_backend OUTVAR —— 当前后端：libvirt | qemu | none
-# VM_BACKEND 可显式指定 auto|libvirt|qemu；auto 时先 virsh 后 qemu-img。
+# VM_BACKEND 可显式指定 auto|libvirt|qemu|none；auto 时先 virsh 后 qemu-img。
 vm_backend() {
   local _vmx_tgt=${1:-} _vmx_b=""
   if [ -z "$_vmx_tgt" ]; then
@@ -127,7 +127,9 @@ vm_backend() {
   fi
   _vmx_b=$(vm_conf VM_BACKEND "auto")
   case "$_vmx_b" in
-    libvirt | qemu)
+    libvirt | qemu | none)
+      # 显式指定必须原样生效；none 曾落进探测分支，在装了 virsh 的机器上
+      # 返回 libvirt（VM_BACKEND=none 强制用例在181实测失败）
       _vm_out "$1" "$_vmx_b"
       return 0
       ;;
@@ -656,6 +658,42 @@ vm_human_size() {
     3) printf '%sG\n' "$_vmx_b" ;;
     *) printf '%sT\n' "$_vmx_b" ;;
   esac
+  return 0
+}
+
+# vm_qemu_virtual_bytes FILE —— qemu-img info 的虚拟大小（字节）；取不到输出空。
+# 必须兼容各版本 qemu-img 的两种真实输出（线上 Kylin qemu-img 8.2 用前者）：
+#   virtual size: 6 GiB (6442450944 bytes)
+#   virtual size: 6442450944 bytes (6 GiB)
+# 从括号或正文中定位 "<数字> bytes"，只信纯数字；旧实现 awk 取 $4 在真实
+# 格式下拿到的是单位 "GiB"（测试用的假 qemu-img 格式不真实，掩盖了这一点）。
+# 运行中 VM 的镜像被 qemu 持锁，普通 info 会报 "Failed to get shared write
+# lock" 返回空（181 实测），先用 --force-share（qemu >=4.0），不支持再回退。
+vm_qemu_virtual_bytes() {
+  local _vmx_f=${1:-} _vmx_n="" _vmx_info=""
+  [ -n "$_vmx_f" ] || return 0
+  if ! os_has_cmd qemu-img; then
+    return 0
+  fi
+  _vmx_info=$(qemu-img info --force-share "$_vmx_f" 2>/dev/null)
+  if [ -z "$_vmx_info" ]; then
+    _vmx_info=$(qemu-img info "$_vmx_f" 2>/dev/null)
+  fi
+  _vmx_n=$(printf '%s\n' "$_vmx_info" | awk '
+    /virtual size/ {
+      if (match($0, /\([0-9]+ bytes\)/)) {
+        t = substr($0, RSTART + 1, RLENGTH - 2)
+        sub(/ bytes$/, "", t)
+      } else if (match($0, /[0-9]+ bytes/)) {
+        t = substr($0, RSTART, RLENGTH - 6)
+      } else {
+        t = ""
+      }
+      if (t ~ /^[0-9]+$/) print t
+      exit
+    }')
+  [ -n "$_vmx_n" ] || return 0
+  printf '%s\n' "$_vmx_n"
   return 0
 }
 

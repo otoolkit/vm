@@ -64,12 +64,15 @@ esac
 EOF
 chmod +x "$STUB/virsh"
 
-# 假 qemu-img
+# 假 qemu-img —— 输出格式必须与线上真实 qemu-img 一致：
+#   virtual size: 20 GiB (21474836480 bytes)
+# （旧 mock 写成 "virtual size:20G (...)"，与真实格式差一个空格和单位，
+#   导致 VIRTUAL 列解析 bug——真机上取到单位 "GiB"——测试却全绿。）
 cat >"$STUB/qemu-img" <<'EOF'
 #!/usr/bin/env bash
 case "${1:-}" in
   info)
-    printf 'image: %s\nfile format: qcow2\nvirtual size: 20G (21474836480 bytes)\n' "${2:-}"
+    printf 'image: %s\nfile format: qcow2\nvirtual size: 20 GiB (21474836480 bytes)\n' "${2:-}"
     ;;
   convert)
     # convert -O qcow2 SRC DST
@@ -141,6 +144,8 @@ assert_contains "$out" "汇总" "health prints summary"
 # CASE: space report 有虚拟机磁盘行
 out=$("$ENTRY" space report 2>/dev/null)
 assert_contains "$out" "vm-a" "space report lists vm disks"
+# VIRTUAL 列必须是解析出的大小（20 GiB ->20G），不是单位残渣（旧 bug 在真机上显示 "GiB"）
+assert_contains "$out" "20G" "virtual size parsed from real qemu-img format"
 
 # CASE: clean backups 默认演练（不删）
 mkdir -p "$BK/old-backup"

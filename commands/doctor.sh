@@ -68,7 +68,12 @@ cmd_doctor() {
 
   # 目录可写性（doctor 保持只读：只看父目录可写性，不真正建目录）
   vm_backup_root __d
-  __w=$(dirname "$__d")
+  # 最近的已存在祖先目录：只判 dirname 一层在父链缺失时（如全新机器还没有
+  # /var/backups）会把“能 mkdir -p 成功”误报成不可创建，还错怪没用 root。
+  __w=$__d
+  while [ ! -d "$__w" ] && [ "$__w" != "/" ]; do
+    __w=$(dirname "$__w")
+  done
   if [ -d "$__d" ]; then
     if [ -w "$__d" ]; then
       vm_check_ok "备份目录可写: $__d"
@@ -82,7 +87,12 @@ cmd_doctor() {
   fi
 
   vm_collect_root __d
-  __w=$(dirname "$__d")
+  # 最近的已存在祖先目录：只判 dirname 一层在父链缺失时（如全新机器还没有
+  # /var/backups）会把“能 mkdir -p 成功”误报成不可创建，还错怪没用 root。
+  __w=$__d
+  while [ ! -d "$__w" ] && [ "$__w" != "/" ]; do
+    __w=$(dirname "$__w")
+  done
   if [ -d "$__d" ]; then
     if [ -w "$__d" ]; then
       vm_check_ok "收集目录可写: $__d"
