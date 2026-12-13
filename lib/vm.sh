@@ -673,6 +673,28 @@ vm_suggest_action() {
   return 0
 }
 
+# ---------- 危险操作二次确认 ----------
+
+# vm_confirm_dangerous TEXT —— 真正动手前的人工确认（仅 TTY）
+#   - TTY 且未开 SHELLKIT_NONINTERACTIVE（-y）：弹 confirm（默认 n），提示走 stderr
+#   - 非 TTY / -y：直接放行 —— 脚本与 CI 的授权就是 --apply 本身，绝不能卡住
+#   返回 0=继续执行；1=用户取消（调用方把取消当「成功地什么都没做」：return 0）
+# 注意：绝不能不带守卫地调 confirm——非 TTY 下它会按默认值 n 静默取消。
+vm_confirm_dangerous() {
+  local _vmx_p=${1:-该操作有破坏性，确认执行？}
+  if [ ! -t 0 ] || [ "${SHELLKIT_NONINTERACTIVE:-0}" = "1" ]; then
+    return 0
+  fi
+  printf '\n'
+  log_warn "$_vmx_p"
+  if ! confirm "二次确认：继续？（y=执行，其它=取消）" "n"; then
+    log_info "已取消，未做任何改动"
+    return 1
+  fi
+  printf '\n'
+  return 0
+}
+
 # ---------- 操作历史 ----------
 # 记录格式（history.log，管道分隔）：时间|动作|虚拟机|详情
 # 尽力而为：写不进不阻断主流程（历史是附属品，不是事务的一部分）。

@@ -96,6 +96,7 @@ EOF
         log_warn "演练模式（未回滚）；加 --apply 才真回滚（未保存数据会丢）"
         return 0
       fi
+      vm_confirm_dangerous "将把 ${__name} 回滚到快照 ${__snap}（未保存数据会丢）" || return 0
       lock_acquire vmtoolbox-snapshot 10 || return $?
       if vm_is_running "$__name"; then
         log_info "虚拟机在运行，先优雅关机"
@@ -125,6 +126,7 @@ EOF
         log_warn "演练模式（未删除）；加 --apply 才真删"
         return 0
       fi
+      vm_confirm_dangerous "将删除快照 ${__snap}（不可恢复）" || return 0
       lock_acquire vmtoolbox-snapshot 10 || return $?
       vm_snap_delete "$__name" "$__snap" || return $?
       vm_history_add "snapshot.delete" "$__name" "$__snap"

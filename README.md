@@ -210,5 +210,6 @@ make completion  # bash 补全脚本
    （那是库内部命名空间，撞名会静默写进库的局部变量）。
 3. 取值优先级统一走 `vm_conf`（内部 `conf_get_any`）。
 4. 写文件用 `fs_atomic_write` / `fs_atomic_copy`。
-5. Bash 3.2 兼容：禁 `declare -A` `local -n` `mapfile` `${v^^}` `[[ -v ]]`；
+5. 危险动作两道闸：默认演练（`--apply` 才执行）+ TTY 下二次确认（`-y`/非交互放行）。
+6. Bash 3.2 兼容：禁 `declare -A` `local -n` `mapfile` `${v^^}` `[[ -v ]]`；
    空数组写 `${arr[@]+"${arr[@]}"}`；`$var` 后面紧跟中文时必须写 `${var}`。

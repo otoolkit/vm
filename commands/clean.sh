@@ -25,6 +25,7 @@ cmd_clean() {
 
   local __rc=0
   if [ -n "$__apply" ]; then
+    vm_confirm_dangerous "即将真删（动作: ${__action}，不可恢复）——建议先不带 --apply 演练过" || return 0
     lock_acquire vmtoolbox-clean 10 || return $?
     vm_history_add "clean" "-" "$__action"
   fi

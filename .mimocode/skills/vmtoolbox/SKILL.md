@@ -13,7 +13,7 @@
 
 1. **stdout 只给数据，日志走 stderr** — `$(vmtoolbox ...)` 拿到的是干净数据
 2. **退出码是接口** — 0 成功 / 1 有故障 / 2 用法错 / 3 前置不满足 / 4 网络失败 / 5 校验失败
-3. **默认演练** — 破坏性操作（restore/clean/snapshot revert|delete）默认只列计划不执行，加 `--apply` 才动手
+3. **默认演练 + 二次确认** — 破坏性操作（restore/clean/snapshot revert|delete/vm delete|stop）默认只列计划，加 `--apply` 才执行；TTY 下 `--apply`/`upgrade apply` 还会再弹一次确认（默认 n），`-y` 或非交互直接放行
 
 ## 快速查命令
 

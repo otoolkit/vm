@@ -67,6 +67,7 @@ cmd_vm() {
         log_warn "演练模式（未断电）；加 --apply 才真断电 ${__name}（未保存数据会丢失）"
         return 0
       fi
+      vm_confirm_dangerous "将强制断电 ${__name}（未保存数据会丢失）" || return 0
       log_warn "强制断电 ${__name}（未保存数据会丢失）"
       vm_stop "$__name" || return $?
       vm_history_add "vm.stop" "$__name" "force"
@@ -134,6 +135,7 @@ EOF
     log_warn "演练模式（未删除）；加 --apply 才真删"
     return 0
   fi
+  vm_confirm_dangerous "将永久删除虚拟机 ${__name} 及其磁盘（见上方计划）" || return 0
 
   lock_acquire vmtoolbox-vm 10 || return $?
 

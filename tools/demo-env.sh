@@ -164,6 +164,11 @@ export VM_DISK_DIR="$FAKE_DISK_DIR"
 export VM_IMAGES_DIR="$DEMO_DIR/images"
 export VM_STATE_DIR="$DEMO_DIR/state"
 
+# 离线升级包目录（喂给 upgrade apply 的前置检查，菜单演示要走到二次确认）
+export UPGRADE_PKG_DIR="$DEMO_DIR/upgrade-pkgs"
+mkdir -p "$UPGRADE_PKG_DIR"
+[ -f "$UPGRADE_PKG_DIR/demo-pkg.deb" ] || printf 'demo\n' >"$UPGRADE_PKG_DIR/demo-pkg.deb"
+
 # 预置演示历史（只在空时写，避免每次叠加）
 mkdir -p "$DEMO_DIR/state"
 if [ ! -f "$DEMO_DIR/state/history.log" ]; then

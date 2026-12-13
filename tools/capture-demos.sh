@@ -45,11 +45,10 @@ run cheat         cheat troubleshoot
 if command -v script >/dev/null 2>&1; then
   # 延时喂入：stdin 一 EOF，script 就挂断 pty，ask 会读到「Input closed」
   (
-    printf '2\n'; sleep 0.4   # 进「备份与恢复」
-    printf 'b\n'; sleep 0.4   # 返回
     printf '5\n'; sleep 0.4   # 进「升级」
-    printf '3\n'; sleep 0.4   # 选 upgrade apply（风险动作）
-    printf 'n\n'; sleep 0.4   # 确认框选否
+    printf '3\n'; sleep 0.4   # 执行升级（离线包）
+    printf '1\n'; sleep 0.4   # vm_ask_name 选第一台（web-01）
+    printf 'n\n'; sleep 0.5   # 二次确认答否
     printf 'q\n'; sleep 0.6   # 退出
   ) | script -q /dev/null "$ROOT/bin/vmtoolbox" >"$OUT/menu.txt" 2>&1 || true
   # script 会写 \r，渲染器会剥

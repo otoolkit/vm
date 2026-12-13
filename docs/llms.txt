@@ -13,7 +13,7 @@
 
 - **退出码即接口**：`0` 成功；`1` 一般错误（巡检命令=有 FAIL 项）；`2` 用法错；`3` 前置不满足（缺 virsh/qemu-img、非 TTY、目录不存在）；`4` 网络失败；`5` 校验失败（SHA256 不匹配）。
 - **stdout 只有数据，日志全在 stderr**。要解析就抓 stdout；`[INFO] [OK] [WARN] [ERROR]` 前缀的都在 stderr。
-- **危险动作默认演练**：`restore` / `clean` / `snapshot revert|delete` / `vm stop` 只打印「将要做什么」，加 `--apply` 才真执行。给用户执行破坏性操作前先跑一遍演练。
+- **危险动作两道闸**：① 默认演练——`restore` / `clean` / `snapshot revert|delete` / `vm delete|stop` 只打印计划，加 `--apply` 才真执行；② **二次确认**——TTY 下执行 `--apply`（及 `upgrade apply`）前还会弹确认（默认 n），`-y` 或非交互（脚本/CI）直接放行。先演练，再确认。
 - **交互菜单需要 TTY**：无参数启动或 `menu` 在非 TTY 下返回 `3`。AI/脚本一律用子命令，不要走菜单。
 - **缺 `--name` 时**：TTY 下会列出虚拟机供选择；非 TTY 下报用法错（rc 2）。AI 必须显式传 `--name <vm>`（批量用 `exec --all`）。
 - **配置优先级**：显式参数 > 环境变量 > `config` 文件 > 内置默认值。

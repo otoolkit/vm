@@ -85,10 +85,21 @@ cmd_upgrade_precheck() {
     vm_check_fail "备份目录不存在: ${__root}（先跑 backup all）"
   fi
 
-  # 离线包
-  if [ -d "$__pkgdir" ] && ls "$__pkgdir"/*.deb "$__pkgdir"/*.rpm >/dev/null 2>&1; then
-    local __n=0
-    __n=$(ls -1 "$__pkgdir"/*.deb "$__pkgdir"/*.rpm 2>/dev/null | vm_count_lines)
+  # 离线包（逐个 glob 判定：ls 遇到不命中的通配会整体失败，只放 .deb 会误判为空）
+  local __has_pkg=0 __pf=""
+  for __pf in "$__pkgdir"/*.deb "$__pkgdir"/*.rpm; do
+    if [ -f "$__pf" ]; then
+      __has_pkg=1
+      break
+    fi
+  done
+  if [ -d "$__pkgdir" ] && [ "$__has_pkg" -eq 1 ]; then
+    local __n=0 __cf=""
+    for __cf in "$__pkgdir"/*.deb "$__pkgdir"/*.rpm; do
+      if [ -f "$__cf" ]; then
+        __n=$((__n + 1))
+      fi
+    done
     vm_check_ok "离线包目录有 $__n 个包: $__pkgdir"
   else
     vm_check_warn "离线包目录为空或不存在: ${__pkgdir}（升级需要本地 .deb/.rpm）"
@@ -177,7 +188,14 @@ cmd_upgrade_apply() {
   if [ -z "$__pkgdir" ]; then
     __pkgdir=$(vm_conf UPGRADE_PKG_DIR "/var/lib/vmtoolbox/upgrade-pkgs")
   fi
-  if [ ! -d "$__pkgdir" ] || ! ls "$__pkgdir"/*.deb "$__pkgdir"/*.rpm >/dev/null 2>&1; then
+  local __has_pkg=0 __pf=""
+  for __pf in "$__pkgdir"/*.deb "$__pkgdir"/*.rpm; do
+    if [ -f "$__pf" ]; then
+      __has_pkg=1
+      break
+    fi
+  done
+  if [ ! -d "$__pkgdir" ] || [ "$__has_pkg" -eq 0 ]; then
     log_error "离线包目录为空: ${__pkgdir}（先放入 .deb/.rpm）"
     return "$SK_PRECOND"
   fi
@@ -200,6 +218,7 @@ cmd_upgrade_apply() {
     __key=""
   fi
 
+  vm_confirm_dangerous "将对 ${__name} 执行离线升级${__to:+ → $__to}（安装包进客户机，不可自动回滚）" || return 0
   log_info "升级目标: $__name @ $__ip${__to:+（→ ${__to}）}"
 
   # 1. 分发离线包

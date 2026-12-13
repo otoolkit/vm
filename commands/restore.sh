@@ -183,6 +183,7 @@ EOF
     log_warn "演练模式（未恢复）；加 --apply 才真恢复"
     return 0
   fi
+  vm_confirm_dangerous "将用备份覆盖恢复 ${__name}（见上方计划，现有同名定义会被处理）" || return 0
 
   # 真恢复
   if [ -n "$__force" ] && vm_exists "$__name" 2>/dev/null; then

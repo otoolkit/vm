@@ -174,6 +174,9 @@ cmd_backup_prune() {
   __days=$(vm_conf BACKUP_KEEP_DAYS 14)
 
   log_info "保留最近 $__days 天的备份（${__root}）"
+
+  # 第一趟：只列清单（真删前必须让用户看到删什么）
+  local __cand="" __cnt=0
   while IFS= read -r __d || [ -n "$__d" ]; do
     [ -n "$__d" ] || continue
     [ -d "$__d" ] || continue
@@ -184,19 +187,28 @@ cmd_backup_prune() {
     __age_h=$((($(date +%s) - __mtime) / 3600))
     if [ "$__age_h" -gt $((__days * 24)) ]; then
       printf '过期: %s（%sh 前）\n' "$(basename "$__d")" "$__age_h"
-      if [ -n "$__apply" ]; then
-        rm -rf "$__d" || __rc=$SK_ERR
-      fi
+      __cand="$__cand $__d"
+      __cnt=$((__cnt + 1))
     fi
   done <<EOF
 $(ls -1d "$__root"/* 2>/dev/null)
 EOF
 
-  if [ -n "$__apply" ]; then
-    log_ok "过期备份已清理"
-  else
+  if [ -z "$__apply" ]; then
     log_warn "演练模式（未删除）；加 --apply 才真删"
+    return 0
   fi
+  if [ "$__cnt" -eq 0 ]; then
+    log_info "没有过期备份，无需清理"
+    return 0
+  fi
+  vm_confirm_dangerous "将永久删除以上过期备份（共 $__cnt 个）" || return 0
+
+  # 第二趟：真删
+  for __d in $__cand; do
+    rm -rf "$__d" || __rc=$SK_ERR
+  done
+  log_ok "过期备份已清理"
   return "$__rc"
 }
 

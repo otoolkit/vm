@@ -143,11 +143,11 @@ _menu_pick() {
 # _menu_is_risky CMDLINE —— 交互菜单里跑之前值得再确认一次的动作
 # （破坏性动作本身还有 --apply 二次闸；这里拦的是「立即生效且有副作用」的）
 _menu_is_risky() {
+  # 只拦「命令自身不做二次确认」的立即生效动作；带 --apply / upgrade apply /
+  # vm delete 等危险命令已在命令内 vm_confirm_dangerous，菜单再问会双重确认。
   case " ${1:-} " in
-    *" --apply "*) return 0 ;;
-    *" upgrade apply "*) return 0 ;;
     *" exec "*) return 0 ;;
-    *" vm stop "* | *" vm shutdown "* | *" vm reboot "* | *" vm delete "*) return 0 ;;
+    *" vm shutdown "* | *" vm reboot "*) return 0 ;;
   esac
   return 1
 }
