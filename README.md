@@ -1,5 +1,12 @@
 # vmToolbox
 
+[![CI](https://github.com/yi-nology/vmtoolbox/actions/workflows/ci.yml/badge.svg)](https://github.com/yi-nology/vmtoolbox/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/yi-nology/vmtoolbox)](https://github.com/yi-nology/vmtoolbox/releases)
+[![Pages](https://img.shields.io/badge/🌐-使用网站-yi--nology.github.io/vmtoolbox-3fb950)](https://yi-nology.github.io/vmtoolbox/)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/yi-nology/vmtoolbox/blob/main/LICENSE)
+[![Bash](https://img.shields.io/badge/bash-3.2%2B-4EAA25)](https://github.com/yi-nology/shellkit)
+[![shellkit](https://img.shields.io/badge/built%20on-shellkit-8A8A8A)](https://github.com/yi-nology/shellkit)
+
 离线可用的虚拟机运维工具箱。一套 shell 命令覆盖**备份、恢复、部署、升级、健康监控、
 日志排障、清理、空间分析、现场打包、客户机命令执行**，面向没有外网的机房与堡垒机环境。
 
@@ -16,7 +23,7 @@
 ```bash
 cp config.example config      # 按需改 BACKUP_DIR / SSH_* / 阈值
 ./bin/vmtoolbox doctor        # 工具链自检
-./bin/vmtoolbox --help        # 18 个子命令
+./bin/vmtoolbox --help        # 20 个子命令
 ./bin/vmtoolbox               # 无参数 = 交互菜单（需要终端）
 ./bin/vmtoolbox cheat         # 离线命令速查卡
 ```
@@ -53,7 +60,7 @@ curl -fsSL https://raw.githubusercontent.com/yi-nology/vmtoolbox/main/install.sh
 | `restore` | 从备份恢复 | `vm` `config` `list`（默认演练，`--apply` 才动手） |
 | `deploy` | 离线部署 | `preflight` `images` `create` `clone` |
 | `upgrade` | 离线升级 | `precheck` `plan` `apply` `status` |
-| `health` | 健康巡检（只读） | `all` `host` `vms` `storage` `services` |
+| `health` | 健康巡检（只读） | `all` `host` `vms` `storage` `services`，支持 `--json` |
 | `diag` | 排障取材 | `vm` `host` `network` `all` |
 | `logs` | 日志查看/收集 | `collect` `vm` `host` |
 | `clean` | 清理（默认演练） | `backups` `snapshots` `logs` `orphans` `all` |
@@ -64,6 +71,8 @@ curl -fsSL https://raw.githubusercontent.com/yi-nology/vmtoolbox/main/install.sh
 | `doctor` | 工具链自检 | |
 | `menu` | 交互式主菜单 | |
 | `llms` | 打印 AI 参考文档（同 `docs/llms.txt`） | |
+| `api` | 打印公开 API 文档 | |
+| `embed` | 嵌出基础库（`to DIR` / `api`） | |
 | `version` | 版本信息 | |
 
 ## 典型工作流

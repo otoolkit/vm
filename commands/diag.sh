@@ -18,7 +18,7 @@ cmd_diag() {
   case "$__action" in
     vm | host | network | all) ;;
     *)
-      log_error "未知动作: ${__action}（可用: vm|host|network|all）"
+      vm_suggest_action "$__action" vm host network all
       return "$SK_USAGE"
       ;;
   esac

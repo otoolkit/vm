@@ -26,7 +26,7 @@ cmd_deploy() {
   case "$__action" in
     preflight | images | create | clone) ;;
     *)
-      log_error "未知动作: ${__action}（可用: preflight|images|create|clone）"
+      vm_suggest_action "$__action" preflight images create clone
       return "$SK_USAGE"
       ;;
   esac

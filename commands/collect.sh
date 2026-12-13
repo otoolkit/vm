@@ -17,7 +17,7 @@ cmd_collect() {
   case "$__action" in
     bundle | list) ;;
     *)
-      log_error "未知动作: ${__action}（可用: bundle|list）"
+      vm_suggest_action "$__action" bundle list
       return "$SK_USAGE"
       ;;
   esac

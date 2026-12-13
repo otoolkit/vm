@@ -638,6 +638,23 @@ vm_check_summary_json() {
   return 0
 }
 
+# vm_suggest_action BAD ACTION1 ACTION2... —— 未知动作时给出最接近的建议
+vm_suggest_action() {
+  local _vmx_bad=${1:-} _vmx_best=""
+  shift
+  if [ "$#" -eq 0 ]; then
+    return 0
+  fi
+  _vmx_best=$(str_suggest "$_vmx_bad" "$@" 2>/dev/null) || return 0
+  if [ -n "$_vmx_best" ] && [ "$_vmx_best" != "$_vmx_bad" ]; then
+    log_error "未知动作: ${_vmx_bad}（可用: $*）"
+    log_info "你是想输入 ${_vmx_best} 吗？"
+  else
+    log_error "未知动作: ${_vmx_bad}（可用: $*）"
+  fi
+  return 0
+}
+
 # ---------- 小工具 ----------
 
 # vm_json_escape STR —— JSON 字符串转义（控制字符、反斜杠与引号）

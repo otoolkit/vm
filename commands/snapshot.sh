@@ -20,7 +20,7 @@ cmd_snapshot() {
   case "$__action" in
     create | list | revert | delete) ;;
     *)
-      log_error "未知动作: ${__action}（可用: create|list|revert|delete）"
+      vm_suggest_action "$__action" create list revert delete
       return "$SK_USAGE"
       ;;
   esac

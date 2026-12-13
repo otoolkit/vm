@@ -33,7 +33,7 @@ cmd_backup() {
       ;;
     all | vm | config) ;;
     *)
-      log_error "未知动作: ${__action}（可用: all|vm|config|list|verify|prune）"
+      vm_suggest_action "$__action" all vm config list verify prune
       return "$SK_USAGE"
       ;;
   esac

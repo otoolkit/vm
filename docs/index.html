@@ -319,7 +319,7 @@
       <a class="btn" href="#extend">当基础库 →</a>
     </div>
     <div class="stats">
-      <div class="stat"><b>17</b><span>子命令</span></div>
+      <div class="stat"><b>20</b><span>子命令</span></div>
       <div class="stat"><b>0</b><span>外部依赖</span></div>
       <div class="stat"><b>3.2+</b><span>Bash 兼容</span></div>
       <div class="stat"><b>vm_*</b><span>公开基础库</span></div>
@@ -348,7 +348,7 @@
   <span class="b">version</span>   版本信息
   <span class="b">vm</span>        虚拟机生命周期（list/info/start/shutdown/stop/reboot/ip/disks）</div>
       </div>
-      <div class="shot-cap">17 个子命令，覆盖虚拟机运维全流程</div>
+      <div class="shot-cap">20 个子命令，覆盖虚拟机运维全流程</div>
     </div>
   </div>
 
@@ -534,7 +534,7 @@ ln -s "$PWD/bin/vmtoolbox" ~/.local/bin/vmtoolbox</code></pre>
     <div class="sec-head">
       <div class="eyebrow"><b>03</b> &nbsp;commands</div>
       <h2 class="sec-title">命令一览</h2>
-      <p class="sec-sub">17 个子命令，按运维场景分组。风险等级驱动「默认演练 + --apply」策略。</p>
+      <p class="sec-sub">20 个子命令，按运维场景分组。风险等级驱动「默认演练 + --apply」策略。</p>
     </div>
 
     <div class="table-wrap">
@@ -565,7 +565,7 @@ ln -s "$PWD/bin/vmtoolbox" ~/.local/bin/vmtoolbox</code></pre>
           <td><span class="tag tag-high">high</span></td></tr>
 
         <tr><td rowspan="3">监控与排障</td>
-          <td><code>health</code></td><td>健康巡检（只读）host / vms / storage / services</td>
+          <td><code>health</code></td><td>健康巡检（只读）host / vms / storage / services，支持 <code>--json</code></td>
           <td><span class="tag tag-low">low</span></td></tr>
         <tr>
           <td><code>diag</code></td><td>排障取材 vm / host / network / all</td>
@@ -591,6 +591,11 @@ ln -s "$PWD/bin/vmtoolbox" ~/.local/bin/vmtoolbox</code></pre>
         <tr><td><code>doctor</code></td><td>工具链与环境自检</td><td><span class="tag tag-low">low</span></td></tr>
         <tr><td><code>menu</code></td><td>交互式主菜单（无参数默认入口）</td><td><span class="tag tag-low">low</span></td></tr>
         <tr><td><code>version</code></td><td>版本信息</td><td><span class="tag tag-low">low</span></td></tr>
+        <tr><td><code>llms</code></td><td>打印 AI 参考文档（同 docs/llms.txt）</td><td><span class="tag tag-low">low</span></td></tr>
+        <tr><td rowspan="2">扩展与基础</td>
+          <td><code>api</code></td><td>打印公开 API 文档（vm_* 库）</td><td><span class="tag tag-low">low</span></td></tr>
+        <tr>
+          <td><code>embed</code></td><td>嵌出基础库到别的工程（to DIR | api）</td><td><span class="tag tag-low">low</span></td></tr>
       </tbody>
     </table>
     </div>
@@ -623,7 +628,7 @@ menu_add "其它" "我的工具" "vmtoolbox mytool"</code></pre>
         <div class="arch">
 <span class="layer">plugins/*.sh</span>     <span class="note">扩展：cli_cmd + menu_add 即接入</span>
       ↑ 同权加载
-<span class="layer">commands/*.sh</span>     <span class="note">内置 17 个子命令</span>
+<span class="layer">commands/*.sh</span>     <span class="note">内置 20 个子命令</span>
       ↑
 <span class="layer">lib/vm.sh</span>         <span class="note">★ 公开基础库（vm_* / _vm_out）</span>
 <span class="layer">lib/menu.sh</span>       <span class="note">菜单引擎（menu_add / menu_run）</span>

@@ -5,10 +5,11 @@
 # 退出码：0=无故障（可有 WARN），1=有 FAIL。
 
 cmd_health() {
-  local __name="" __action=""
+  local __name="" __action="" __json=""
 
   cli_opt_init
   cli_opt __name --name -n 1
+  cli_opt __json --json -j
   cli_opts "$@" || return $?
 
   app_conf_load || return $?
@@ -17,38 +18,46 @@ cmd_health() {
   case "$__action" in
     all | host | vms | storage | services) ;;
     *)
-      log_error "未知动作: ${__action}（可用: all|host|vms|storage|services）"
+      vm_suggest_action "$__action" all host vms storage services
       return "$SK_USAGE"
       ;;
   esac
 
-  case "$__action" in
-    host)
-      cmd_health_host
-      ;;
-    vms)
-      cmd_health_vms "$__name"
-      ;;
-    storage)
-      cmd_health_storage
-      ;;
-    services)
-      cmd_health_services
-      ;;
+  # 统一记账会话：begin/end 只在这里；{ } 是brace组不是子shell，计数器共享
+  # --json：明细（含 log_section）全走 stderr，stdout 只留一行 JSON
+  if [ -n "$__json" ]; then
+    {
+      vm_check_begin "健康巡检（${__action}）"
+      _health_dispatch "$__action" "$__name"
+    } >&2
+    vm_check_summary_json
+    if [ "${VM_CHK_FAIL:-0}" -gt 0 ]; then
+      return "$SK_ERR"
+    fi
+    return 0
+  fi
+
+  vm_check_begin "健康巡检（${__action}）"
+  _health_dispatch "$__action" "$__name"
+  vm_check_end
+}
+
+# _health_dispatch ACTION NAME —— 按范围跑检查（子函数只记条目，不 begin/end）
+_health_dispatch() {
+  local __scope=${1:-all} __name=${2:-}
+  case "$__scope" in
     all)
-      vm_check_begin "健康巡检（all）"
-      local __rc=0
-      cmd_health_host || __rc=$?
-      cmd_health_vms "$__name" || __rc=$?
-      cmd_health_storage || __rc=$?
-      cmd_health_services || __rc=$?
-      # 有 FAIL 的子项返回 1；只 WARN 仍为 0
-      if [ "$__rc" -ne 0 ]; then
-        return "$SK_ERR"
-      fi
-      return 0
+      cmd_health_host || true
+      cmd_health_vms "$__name" || true
+      cmd_health_storage || true
+      cmd_health_services || true
       ;;
+    host) cmd_health_host || true ;;
+    vms) cmd_health_vms "$__name" || true ;;
+    storage) cmd_health_storage || true ;;
+    services) cmd_health_services || true ;;
   esac
+  return 0
 }
 
 # cmd_health_host —— 宿主机资源
@@ -59,7 +68,7 @@ cmd_health_host() {
   __disk_t=$(vm_conf HEALTH_DISK_THRESHOLD 85)
   __load_t=$(vm_conf HEALTH_LOAD_THRESHOLD 8)
 
-  vm_check_begin "宿主机资源"
+  log_section "宿主机资源"
 
   # 负载
   local __load1="" __cpu=""
@@ -132,21 +141,19 @@ cmd_health_host() {
     vm_check_warn "/dev/kvm 不存在"
   fi
 
-  vm_check_end
 }
 
 # cmd_health_vms NAME —— 虚拟机状态
 cmd_health_vms() {
   local __name=${1:-} __n="" __s="" __ip="" __rc=0
 
-  vm_check_begin "虚拟机状态"
+  log_section "虚拟机状态"
   vm_need_backend libvirt || return $?
 
   if [ -n "$__name" ]; then
     if ! vm_exists "$__name" 2>/dev/null; then
       vm_check_fail "虚拟机不存在: $__name"
-      vm_check_end
-      return $?
+      return "$SK_ERR"
     fi
     __n="$__name"
     vm_state __s "$__n"
@@ -198,7 +205,6 @@ $__list
 EOF
   fi
 
-  vm_check_end
 }
 
 # cmd_health_storage —— 存储与备份
@@ -206,7 +212,7 @@ cmd_health_storage() {
   local __root="" __latest="" __age_h="" __max=48 __dir="" __size=0
   __max=$(vm_conf HEALTH_BACKUP_MAX_AGE_HOURS 48)
 
-  vm_check_begin "存储与备份"
+  log_section "存储与备份"
 
   # 存储池
   if os_has_cmd virsh; then
@@ -250,12 +256,11 @@ cmd_health_storage() {
     vm_check_skip "镜像库不存在: $__dir"
   fi
 
-  vm_check_end
 }
 
 # cmd_health_services —— 关键服务
 cmd_health_services() {
-  vm_check_begin "服务状态"
+  log_section "服务状态"
 
   # libvirtd
   if os_has_cmd systemctl; then
@@ -282,7 +287,6 @@ cmd_health_services() {
     vm_check_warn "没有 qemu 进程（可能没有 VM 在跑）"
   fi
 
-  vm_check_end
 }
 
 cli_cmd health "健康巡检（只读）" "health [all|host|vms|storage|services] [-n NAME]"

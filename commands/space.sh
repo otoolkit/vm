@@ -16,7 +16,7 @@ cmd_space() {
   case "$__action" in
     report | analyze | backups) ;;
     *)
-      log_error "未知动作: ${__action}（可用: report|analyze|backups）"
+      vm_suggest_action "$__action" report analyze backups
       return "$SK_USAGE"
       ;;
   esac

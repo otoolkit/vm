@@ -21,7 +21,7 @@ cmd_restore() {
   case "$__action" in
     vm | config | list) ;;
     *)
-      log_error "未知动作: ${__action}（可用: vm|config|list）"
+      vm_suggest_action "$__action" vm config list
       return "$SK_USAGE"
       ;;
   esac

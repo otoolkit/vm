@@ -17,7 +17,7 @@ cmd_vm() {
   case "$__action" in
     list | info | start | shutdown | stop | reboot | ip | disks) ;;
     *)
-      log_error "未知动作: ${__action}（可用: list|info|start|shutdown|stop|reboot|ip|disks）"
+      vm_suggest_action "$__action" list info start shutdown stop reboot ip disks
       return "$SK_USAGE"
       ;;
   esac

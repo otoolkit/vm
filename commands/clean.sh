@@ -18,7 +18,7 @@ cmd_clean() {
   case "$__action" in
     backups | snapshots | logs | orphans | all) ;;
     *)
-      log_error "未知动作: ${__action}（可用: backups|snapshots|logs|orphans|all）"
+      vm_suggest_action "$__action" backups snapshots logs orphans all
       return "$SK_USAGE"
       ;;
   esac

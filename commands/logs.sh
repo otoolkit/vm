@@ -19,7 +19,7 @@ cmd_logs() {
   case "$__action" in
     collect | vm | host) ;;
     *)
-      log_error "未知动作: ${__action}（可用: collect|vm|host）"
+      vm_suggest_action "$__action" collect vm host
       return "$SK_USAGE"
       ;;
   esac

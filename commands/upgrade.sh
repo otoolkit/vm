@@ -19,7 +19,7 @@ cmd_upgrade() {
   case "$__action" in
     precheck | plan | apply | status) ;;
     *)
-      log_error "未知动作: ${__action}（可用: precheck|plan|apply|status）"
+      vm_suggest_action "$__action" precheck plan apply status
       return "$SK_USAGE"
       ;;
   esac
