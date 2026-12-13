@@ -7,6 +7,10 @@
 [![Bash](https://img.shields.io/badge/bash-3.2%2B-4EAA25)](https://github.com/yi-nology/shellkit)
 [![shellkit](https://img.shields.io/badge/built%20on-shellkit-8A8A8A)](https://github.com/yi-nology/shellkit)
 
+**同族三件套**（同一套 shellkit 架构的离线运维工具，覆盖集群 / 主机 / 虚拟机）：
+
+[K8sToolbox](https://yi-nology.github.io/k8stoolbox/)（K8s 集群） · [LinuxToolbox](https://yi-nology.github.io/linuxtoolbox/)（Linux 主机） · **[vmToolbox](https://yi-nology.github.io/vmtoolbox/)**（虚拟机 · 当前）
+
 离线可用的虚拟机运维工具箱。一套 shell 命令覆盖**备份、恢复、部署、升级、健康监控、
 日志排障、清理、空间分析、现场打包、客户机命令执行**，面向没有外网的机房与堡垒机环境。
 
