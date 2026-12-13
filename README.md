@@ -27,6 +27,22 @@ cp config.example config      # 按需改 BACKUP_DIR / SSH_* / 阈值
 ln -s "$PWD/bin/vmtoolbox" ~/.local/bin/vmtoolbox
 ```
 
+## 安装（一键）
+
+```bash
+# 在线：拉最新 Release，校验 SHA256 后装到 ~/.local/share/vmtoolbox
+curl -fsSL https://raw.githubusercontent.com/yi-nology/vmtoolbox/main/install.sh | bash
+
+# 离线：克隆/拷贝仓库后本地装（不联网）
+./install.sh
+
+# 卸载
+./install.sh --uninstall --yes
+```
+
+软链默认落在 `~/.local/bin/vmtoolbox`；`--prefix` / `--link-dir` 可改位置；
+已有 `config` 不会被覆盖。装完自检：`vmtoolbox doctor`。
+
 ## 命令一览
 
 | 命令 | 作用 | 常用动作 |
