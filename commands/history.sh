@@ -21,6 +21,10 @@ cmd_history() {
 
   vm_history_file __file
   if [ ! -f "$__file" ]; then
+    if [ -n "$__json" ]; then
+      printf '[]\n'
+      return 0
+    fi
     log_info "还没有操作历史（${__file}）"
     printf 'total=0\n'
     return 0
