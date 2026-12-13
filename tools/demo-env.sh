@@ -112,7 +112,16 @@ case "${1:-}" in
     : >"$dst"
     ;;
   create)
-    eval "dst=\${$#}"
+    # qemu-img create [-f fmt] [-b backing] DST [SIZE] —— 目标倒数第二/一个非尺寸参数
+    eval "last=\${$#}"
+    case "$last" in
+      *G | *M | *g | *m | *B | *b)
+        eval "dst=\${$(( $# - 1 ))}"
+        ;;
+      *)
+        eval "dst=$last"
+        ;;
+    esac
     : >"$dst"
     ;;
 esac
