@@ -162,6 +162,18 @@ export APP_CONF="$DEMO_CONF"
 export BACKUP_DIR="$DEMO_DIR/backups"
 export VM_DISK_DIR="$FAKE_DISK_DIR"
 export VM_IMAGES_DIR="$DEMO_DIR/images"
+export VM_STATE_DIR="$DEMO_DIR/state"
+
+# 预置演示历史（只在空时写，避免每次叠加）
+mkdir -p "$DEMO_DIR/state"
+if [ ! -f "$DEMO_DIR/state/history.log" ]; then
+  cat >"$DEMO_DIR/state/history.log" <<'HIST'
+2026-01-05 09:12:44|deploy.create|web-01|cpu=2 mem=2048 disk=20 image=base.qcow2
+2026-01-05 09:13:02|snapshot.create|web-01|pre-upgrade
+2026-01-05 09:15:10|vm.start|web-01|
+2026-01-06 14:02:21|backup|vm|/var/backups/vmtoolbox/backup-20260106140221
+HIST
+fi
 
 # ---- 假 qemu 日志（喂给 logs/diag）----
 QEMU_LOG_DIR="$DEMO_DIR/qemu-logs"

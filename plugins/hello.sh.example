@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+#
+# 示例插件：cp hello.sh.example hello.sh 后自动加载。
+# 演示三件事：注册命令、读参数、挂进交互菜单。
+
+cmd_hello() {
+  local __who=""
+  cli_opt_init
+  cli_opt __who --who -w 1
+  cli_opts "$@" || return $?
+  app_conf_load || return $?
+
+  __who=${__who:-世界}
+  printf 'hello %s\n' "$__who"
+  log_ok "来自插件的问候"
+  return 0
+}
+
+cli_cmd hello "示例插件：打个招呼" "hello [--who NAME]"
+
+# 让它也出现在交互菜单里
+menu_add "其它" "示例插件（hello）" "vmtoolbox hello"

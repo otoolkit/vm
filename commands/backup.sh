@@ -12,6 +12,7 @@ cmd_backup() {
   cli_opt __name --name -n 1
   cli_opt __outdir --output-dir -o 1
   cli_opt __apply --apply
+  cli_opt __json --json -j
   cli_opts "$@" || return $?
 
   app_conf_load || return $?
@@ -20,7 +21,11 @@ cmd_backup() {
 
   case "$__action" in
     list)
-      cmd_backup_list
+      if [ -n "$__json" ]; then
+        cmd_backup_list_json
+      else
+        cmd_backup_list
+      fi
       return $?
       ;;
     verify)
@@ -92,6 +97,33 @@ EOF
 cmd_backup_list() {
   vm_backup_list
   return $?
+}
+
+# cmd_backup_list_json —— 机器可读备份清单（stdout 单行 JSON）
+cmd_backup_list_json() {
+  local __root="" __d="" __arr="[" __first=1 __size=0 __vms=0 __mtime=""
+  vm_backup_root __root
+  if [ -d "$__root" ]; then
+    while IFS= read -r __d || [ -n "$__d" ]; do
+      [ -n "$__d" ] || continue
+      [ -d "$__d" ] || continue
+      __size=$(vm_dir_size_bytes "$__d")
+      __vms=$(ls -1 "$__d/vms" 2>/dev/null | vm_count_lines)
+      __mtime=$(stat -c '%Y' "$__d" 2>/dev/null || stat -f '%m' "$__d" 2>/dev/null || echo 0)
+      if [ "$__first" -eq 1 ]; then
+        __first=0
+      else
+        __arr="$__arr,"
+      fi
+      __arr="$__arr$(printf '{"name":"%s","size":%s,"vms":%s,"mtime":%s}' \
+        "$(vm_json_escape "$(basename "$__d")")" "$__size" "$__vms" "$__mtime")"
+    done <<EOF
+$(ls -1d "$__root"/* 2>/dev/null)
+EOF
+  fi
+  __arr="$__arr]"
+  printf '%s\n' "$__arr"
+  return 0
 }
 
 # cmd_backup_verify [DIR] —— 校验备份完整性（没给目录就取最新的）
@@ -168,4 +200,4 @@ EOF
   return "$__rc"
 }
 
-cli_cmd backup "离线备份虚拟机（定义+磁盘+宿主配置）" "backup [all|vm|config|list|verify|prune] [-n NAME] [-o DIR] [--apply]"
+cli_cmd backup "离线备份虚拟机（定义+磁盘+宿主配置）" "backup [all|vm|config|list|verify|prune] [-n NAME] [-o DIR] [--json] [--apply]"

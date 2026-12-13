@@ -230,3 +230,22 @@ assert_contains "$out" "===" "snapshot --all groups by vm"
 # CASE: 未知网络动作给建议
 out=$("$ENTRY" network lst 2>&1)
 assert_contains "$out" "你是想输入" "network suggests near action"
+
+# CASE: --json 机器可读——stdout 必须是合法 JSON（python3 可用时）
+json_ok() { printf '%s' "$1" | python3 -c 'import sys, json; json.load(sys.stdin)' 2>/dev/null; }
+if command -v python3 >/dev/null 2>&1; then
+  out=$("$ENTRY" vm list --json 2>/dev/null)
+  assert_true json_ok "$out"
+  assert_not_contains "$out" "[INFO]" "json stdout has no logs"
+  assert_contains "$out" '"name"' "json has vm names"
+
+  out=$("$ENTRY" backup list --json 2>/dev/null)
+  assert_true json_ok "$out"
+
+  out=$("$ENTRY" snapshot list -n vm-a --json 2>/dev/null)
+  assert_true json_ok "$out"
+  assert_contains "$out" '"snap' "json has snapshot names"
+
+  out=$("$ENTRY" history --json 2>/dev/null)
+  assert_true json_ok "$out"
+fi

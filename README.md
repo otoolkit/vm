@@ -54,7 +54,7 @@ curl -fsSL https://raw.githubusercontent.com/yi-nology/vmtoolbox/main/install.sh
 
 | 命令 | 作用 | 常用动作 |
 |---|---|---|
-| `vm` | 虚拟机生命周期 | `list` `info` `start` `shutdown` `stop` `reboot` `ip` `disks` `delete`（`stop`/`delete` 需 `--apply`） |
+| `vm` | 虚拟机生命周期 | `list` `info` `start` `shutdown` `stop` `reboot` `ip` `disks` `delete`（`stop`/`delete` 需 `--apply`；`list` 支持 `--json`） |
 | `snapshot` | 快照管理 | `create` `list` `revert` `delete`（回滚/删除需 `--apply`） |
 | `backup` | 离线备份 | `all` `vm` `config` `list` `verify` `prune` |
 | `restore` | 从备份恢复 | `vm` `config` `list`（默认演练，`--apply` 才动手） |
@@ -175,6 +175,7 @@ AI / 脚本接入从这三处进入，都不需要联网：
 ./bin/vmtoolbox --help        # 全部命令
 ```
 
+`health` / `vm list` / `history` / `backup list` / `snapshot list` 都支持 `--json`（stdout 单行 JSON）。
 `docs/llms.txt` 是自包含的：退出码语义、stdout/stderr 约定、危险动作演练默认、
 命令速览、常见任务→命令映射、配置键、已知坑。站点镜像：
 https://yi-nology.github.io/vmtoolbox/llms.txt

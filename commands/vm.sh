@@ -10,6 +10,7 @@ cmd_vm() {
   cli_opt __name --name -n 1
   cli_opt __apply --apply
   cli_opt __keep --keep-disks
+  cli_opt __json --json -j
   cli_opts "$@" || return $?
 
   app_conf_load || return $?
@@ -40,7 +41,12 @@ cmd_vm() {
 
   case "$__action" in
     list)
-      cmd_vm_list
+      if [ -n "$__json" ]; then
+        { cmd_vm_list; } >&2
+        cmd_vm_list_json
+      else
+        cmd_vm_list
+      fi
       ;;
     info)
       cmd_vm_info "$__name"
@@ -163,6 +169,29 @@ EOF
   return 0
 }
 
+# cmd_vm_list_json —— 机器可读清单：stdout 单行 JSON，人读表走 stderr
+cmd_vm_list_json() {
+  local __n="" __s="" __ip="" __arr="" __first=1
+  __arr="["
+  while IFS= read -r __n || [ -n "$__n" ]; do
+    [ -n "$__n" ] || continue
+    vm_state __s "$__n"
+    vm_ip __ip "$__n"
+    if [ "$__first" -eq 1 ]; then
+      __first=0
+    else
+      __arr="$__arr,"
+    fi
+    __arr="$__arr$(printf '{"name":"%s","state":"%s","ip":"%s"}' \
+      "$(vm_json_escape "$__n")" "$(vm_json_escape "$__s")" "$(vm_json_escape "$__ip")")"
+  done <<EOF
+$(vm_list)
+EOF
+  __arr="$__arr]"
+  printf '%s\n' "$__arr"
+  return 0
+}
+
 # cmd_vm_info NAME —— 单台详情（dominfo 摘要 + IP + 磁盘）
 cmd_vm_info() {
   local __name=${1:-} __ip="" __disks="" __d="" __sz=0
@@ -192,4 +221,4 @@ EOF
   return 0
 }
 
-cli_cmd vm "虚拟机生命周期（list/info/start/shutdown/stop/reboot/ip/disks/delete）" "vm [list|info|start|shutdown|stop|reboot|ip|disks|delete] [-n NAME] [--apply] [--keep-disks]"
+cli_cmd vm "虚拟机生命周期（list/info/start/shutdown/stop/reboot/ip/disks/delete）" "vm [list|info|start|shutdown|stop|reboot|ip|disks|delete] [-n NAME] [--json] [--apply] [--keep-disks]"

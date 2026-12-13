@@ -32,6 +32,9 @@ run vm-info       vm info -n web-01
 run health        health all
 run health-json   health all --json
 run backup        backup vm -n web-01
+run history       history
+run network       network all
+run delete        vm delete -n db-01
 run diag          diag vm -n web-01
 run logs          logs vm -n web-01 -t 8
 run clean         clean backups --older-than 30

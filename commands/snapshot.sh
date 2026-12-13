@@ -13,6 +13,7 @@ cmd_snapshot() {
   cli_opt __desc --desc -d 1
   cli_opt __apply --apply
   cli_opt __all --all
+  cli_opt __json --json -j
   cli_opts "$@" || return $?
 
   app_conf_load || return $?
@@ -54,6 +55,10 @@ cmd_snapshot() {
       if ! os_has_cmd virsh; then
         printf '\n'
         return "$SK_PRECOND"
+      fi
+      if [ -n "$__json" ]; then
+        cmd_snapshot_list_json "$__name" "$__all"
+        return $?
       fi
       if [ -n "$__all" ]; then
         # 全局清单：每台 VM 一节（有快照才输出）
@@ -172,4 +177,64 @@ EOF
   return 0
 }
 
-cli_cmd snapshot "虚拟机快照管理（create/list/revert/delete）" "snapshot [create|list|revert|delete] [-n NAME] [--all] [-s SNAP] [-d DESC] [--apply]"
+# cmd_snapshot_list_json NAME ALL —— 机器可读快照清单
+# 单台 → [{"name","created","state"},...]；--all → [{"vm","snapshots":[...]}]
+cmd_snapshot_list_json() {
+  local __name=${1:-} __all=${2:-} __n="" __arr="" __first=1
+  if [ -n "$__all" ]; then
+    __arr="["
+    while IFS= read -r __n || [ -n "$__n" ]; do
+      [ -n "$__n" ] || continue
+      local __snaps="" __sarr="[" __sfirst=1 __s=""
+      __snaps=$(vm_virsh snapshot-list "$__n" --name 2>/dev/null | sed '/^$/d')
+      [ -n "$__snaps" ] || continue
+      while IFS= read -r __s || [ -n "$__s" ]; do
+        [ -n "$__s" ] || continue
+        if [ "$__sfirst" -eq 1 ]; then
+          __sfirst=0
+        else
+          __sarr="$__sarr,"
+        fi
+        __sarr="$__sarr\"$(vm_json_escape "$__s")\""
+      done <<EOF
+$__snaps
+EOF
+      __sarr="$__sarr]"
+      if [ "$__first" -eq 1 ]; then
+        __first=0
+      else
+        __arr="$__arr,"
+      fi
+      __arr="$__arr$(printf '{"vm":"%s","snapshots":%s}' \
+        "$(vm_json_escape "$__n")" "$__sarr")"
+    done <<EOF
+$(vm_list)
+EOF
+    __arr="$__arr]"
+    printf '%s\n' "$__arr"
+    return 0
+  fi
+  # 单台
+  __arr="["
+  while IFS= read -r __n || [ -n "$__n" ]; do
+    [ -n "$__n" ] || continue
+    local __created="" __state=""
+    __created=$(printf '%s\n' "$__n" | awk '{print $2" "$3}')
+    __state=$(printf '%s\n' "$__n" | awk '{print $NF}')
+    if [ "$__first" -eq 1 ]; then
+      __first=0
+    else
+      __arr="$__arr,"
+    fi
+    __arr="$__arr$(printf '{"name":"%s","created":"%s","state":"%s"}' \
+      "$(vm_json_escape "$(printf '%s\n' "$__n" | awk '{print $1}')")" \
+      "$(vm_json_escape "$__created")" "$(vm_json_escape "$__state")")"
+  done <<EOF
+$(vm_virsh snapshot-list "$__name" 2>/dev/null | sed '1,2d' | sed '/^$/d')
+EOF
+  __arr="$__arr]"
+  printf '%s\n' "$__arr"
+  return 0
+}
+
+cli_cmd snapshot "虚拟机快照管理（create/list/revert/delete）" "snapshot [create|list|revert|delete] [-n NAME] [--all] [--json] [-s SNAP] [-d DESC] [--apply]"

@@ -11,6 +11,7 @@ cmd_history() {
   cli_opt_init
   cli_opt __name --name -n 1
   cli_opt __tail --tail -t 1
+  cli_opt __json --json -j
   cli_opts "$@" || return $?
 
   app_conf_load || return $?
@@ -36,6 +37,31 @@ cmd_history() {
   done <"$__file"
 
   local __i=$((${#__rows[@]} - 1)) __shown=0
+
+  # --json：stdout 单行 JSON（倒序，与人读一致）
+  if [ -n "$__json" ]; then
+    local __jarr="" __jfirst=1 __jshown=0
+    __jarr="["
+    __i=$((${#__rows[@]} - 1))
+    while [ "$__i" -ge 0 ] && [ "$__jshown" -lt "$__tail" ]; do
+      __line="${__rows[$__i]}"
+      __i=$((__i - 1))
+      __jshown=$((__jshown + 1))
+      IFS='|' read -r __ts __op __vm __detail <<<"$__line"
+      if [ "$__jfirst" -eq 1 ]; then
+        __jfirst=0
+      else
+        __jarr="$__jarr,"
+      fi
+      __jarr="$__jarr$(printf '{"time":"%s","op":"%s","vm":"%s","detail":"%s"}' \
+        "$(vm_json_escape "$__ts")" "$(vm_json_escape "$__op")" \
+        "$(vm_json_escape "${__vm:--}")" "$(vm_json_escape "${__detail:--}")")"
+    done
+    __jarr="$__jarr]"
+    printf '%s\n' "$__jarr"
+    return 0
+  fi
+
   printf '%-19s %-16s %-16s %s\n' "TIME" "OP" "VM" "DETAIL"
   while [ "$__i" -ge 0 ] && [ "$__shown" -lt "$__tail" ]; do
     __line="${__rows[$__i]}"
