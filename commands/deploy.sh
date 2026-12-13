@@ -1,0 +1,365 @@
+#!/usr/bin/env bash
+#
+# deploy 子命令：离线部署（镜像库 → 新虚拟机 / 克隆）。
+# 动作：preflight | images | create | clone
+# 数据走 stdout，进度走 log_*。
+
+cmd_deploy() {
+  local __name="" __image="" __from="" __cpu="" __mem="" __disk=""
+  local __net="" __full="" __nostart="" __action=""
+
+  cli_opt_init
+  cli_opt __name --name -n 1
+  cli_opt __image --image -i 1
+  cli_opt __from --from -f 1
+  cli_opt __cpu --cpu "" 1
+  cli_opt __mem --mem "" 1
+  cli_opt __disk --disk "" 1
+  cli_opt __net --net "" 1
+  cli_opt __full --full
+  cli_opt __nostart --no-start
+  cli_opts "$@" || return $?
+
+  app_conf_load || return $?
+
+  __action=${SK_OPTS_LEFT[0]:-preflight}
+  case "$__action" in
+    preflight | images | create | clone) ;;
+    *)
+      log_error "未知动作: ${__action}（可用: preflight|images|create|clone）"
+      return "$SK_USAGE"
+      ;;
+  esac
+
+  case "$__action" in
+    preflight)
+      cmd_deploy_preflight
+      return $?
+      ;;
+    images)
+      cmd_deploy_images
+      return $?
+      ;;
+  esac
+
+  vm_need_backend libvirt || return $?
+
+  case "$__action" in
+    create)
+      cmd_deploy_create "$__name" "$__image" "$__cpu" "$__mem" "$__disk" "$__net" "$__full" "$__nostart"
+      ;;
+    clone)
+      cmd_deploy_clone "$__from" "$__name" "$__full"
+      ;;
+  esac
+}
+
+# cmd_deploy_preflight —— 部署前检查（只读）
+cmd_deploy_preflight() {
+  local __cpu="" __mem="" __disk="" __img="" __dst="" __free_kb="" __need_kb=""
+  __cpu=$(vm_conf VM_DEFAULT_CPU 2)
+  __mem=$(vm_conf VM_DEFAULT_MEM 2048)
+  __disk=$(vm_conf VM_DEFAULT_DISK 20)
+  vm_images_dir __img
+  __dst=$(vm_conf VM_DISK_DIR /var/lib/libvirt/images)
+
+  vm_check_begin "部署预检"
+
+  if os_has_cmd virsh; then
+    vm_check_ok "工具可用: virsh"
+  else
+    vm_check_fail "工具缺失: virsh"
+  fi
+  if os_has_cmd qemu-img; then
+    vm_check_ok "工具可用: qemu-img"
+  else
+    vm_check_fail "工具缺失: qemu-img"
+  fi
+  if [ -e /dev/kvm ]; then
+    vm_check_ok "/dev/kvm 存在"
+  else
+    vm_check_warn "/dev/kvm 不存在"
+  fi
+
+  if [ -d "$__img" ] && [ -r "$__img" ]; then
+    local __n=0
+    __n=$(ls -1 "$__img"/*.qcow2 "$__img"/*.img "$__img"/*.iso 2>/dev/null | vm_count_lines)
+    if [ "$__n" -gt 0 ]; then
+      vm_check_ok "离线镜像库有 $__n 个镜像: $__img"
+    else
+      vm_check_warn "离线镜像库是空的: ${__img}（先把 qcow2/iso 放进去）"
+    fi
+  else
+    vm_check_warn "离线镜像库目录不存在: $__img"
+  fi
+
+  # 磁盘空间
+  __free_kb=$(df -Pk "$(dirname "$__dst")" 2>/dev/null | awk 'NR==2 {print $4}')
+  if vm_is_number "$__free_kb"; then
+    __need_kb=$((__disk * 1024 * 1024))
+    if [ "$__free_kb" -gt "$__need_kb" ]; then
+      vm_check_ok "磁盘空间足够（$(vm_human_size $((__free_kb * 1024))) 可用 ≥ $__disk G）"
+    elif [ "$__free_kb" -gt $(( __need_kb / 2 )) ]; then
+      vm_check_warn "磁盘空间紧张（可用 $(vm_human_size $((__free_kb * 1024)))，建议 ≥ $__disk G）"
+    else
+      vm_check_fail "磁盘空间不足（可用 $(vm_human_size $((__free_kb * 1024))) < $__disk G）"
+    fi
+  else
+    vm_check_skip "无法读取磁盘剩余空间"
+  fi
+
+  # 内存
+  local __mfree="" __mtotal=""
+  if os_has_cmd free; then
+    __mtotal=$(free -m 2>/dev/null | awk '/Mem:/ {print $2}')
+    __mfree=$(free -m 2>/dev/null | awk '/Mem:/ {print $4}')
+    if vm_is_number "$__mtotal"; then
+      if [ "${__mfree:-0}" -gt "$__mem" ]; then
+        vm_check_ok "内存充足（${__mfree}M 可用，VM 默认 $__mem M）"
+      else
+        vm_check_warn "内存偏紧（${__mfree}M 可用，VM 默认 $__mem M）"
+      fi
+    fi
+  fi
+
+  vm_check_end
+}
+
+# cmd_deploy_images —— 列出离线镜像库
+cmd_deploy_images() {
+  local __dir="" __f="" __sz=0 __fmt="" __vs=""
+  vm_images_dir __dir
+  if [ ! -d "$__dir" ]; then
+    log_error "离线镜像库不存在: ${__dir}（先建目录并放入 qcow2/iso）"
+    return "$SK_PRECOND"
+  fi
+  printf '%-40s %10s %s\n' "NAME" "SIZE" "FORMAT"
+  local __found=0
+  for __f in "$__dir"/*.qcow2 "$__dir"/*.img "$__dir"/*.iso; do
+    [ -f "$__f" ] || continue
+    __found=1
+    vm_file_size __sz "$__f"
+    __fmt="file"
+    if os_has_cmd qemu-img; then
+      __fmt=$(qemu-img info "$__f" 2>/dev/null | awk -F': ' '/^file format/ {print $2}')
+      [ -n "$__fmt" ] || __fmt="file"
+    fi
+    printf '%-40s %10s %s\n' "$(basename "$__f")" "$(vm_human_size "$__sz")" "$__fmt"
+  done
+  if [ "$__found" -eq 0 ]; then
+    printf '%s\n' "(空)"
+  fi
+  return 0
+}
+
+# cmd_deploy_create —— 从离线镜像创建虚拟机
+cmd_deploy_create() {
+  local __name=${1:-} __image=${2:-} __cpu=${3:-} __mem=${4:-} __disk=${5:-}
+  local __net=${6:-} __full=${7:-} __nostart=${8:-}
+  local __imgdir="" __diskdir="" __imgpath="" __newdisk="" __xmlf=""
+  local __uuid="" __cpu_ok="" __mem_ok="" __disk_ok="" __net_ok=""
+
+  if [ -z "$__name" ]; then
+    if [ -t 0 ]; then
+      ask __name "新虚拟机名称" "vm-$(vm_ts | tail -c 9)" "" || return $?
+    fi
+  fi
+  if [ -z "$__image" ]; then
+    log_error "需要 --image <镜像库里的文件名或绝对路径>"
+    return "$SK_USAGE"
+  fi
+  if [ -z "$__name" ]; then
+    log_error "需要 --name <虚拟机名>"
+    return "$SK_USAGE"
+  fi
+
+  if vm_exists "$__name" 2>/dev/null; then
+    log_error "虚拟机已存在: $__name"
+    return "$SK_PRECOND"
+  fi
+
+  __cpu_ok=$(vm_conf VM_DEFAULT_CPU 2)
+  __mem_ok=$(vm_conf VM_DEFAULT_MEM 2048)
+  __disk_ok=$(vm_conf VM_DEFAULT_DISK 20)
+  __net_ok=$(vm_conf VM_NETWORK default)
+  if [ -n "$__cpu" ]; then __cpu_ok="$__cpu"; fi
+  if [ -n "$__mem" ]; then __mem_ok="$__mem"; fi
+  if [ -n "$__disk" ]; then __disk_ok="$__disk"; fi
+  if [ -n "$__net" ]; then __net_ok="$__net"; fi
+
+  vm_images_dir __imgdir
+  __diskdir=$(vm_conf VM_DISK_DIR /var/lib/libvirt/images)
+  case "$__image" in
+    /*) __imgpath="$__image" ;;
+    *) __imgpath="$__imgdir/$__image" ;;
+  esac
+  if [ ! -f "$__imgpath" ]; then
+    log_error "镜像不存在: $__imgpath"
+    return "$SK_PRECOND"
+  fi
+  fs_ensure_dir "$__diskdir" 755 || return "$SK_ERR"
+  __newdisk="$__diskdir/$__name.qcow2"
+  if [ -e "$__newdisk" ]; then
+    log_error "目标磁盘已存在: $__newdisk"
+    return "$SK_PRECOND"
+  fi
+
+  log_info "创建虚拟机: ${__name}（cpu=$__cpu_ok mem=${__mem_ok}M disk=${__disk_ok}G net=${__net_ok}）"
+
+  # 磁盘
+  if [ -n "$__full" ]; then
+    log_info "全量拷贝镜像（--full）"
+    if os_has_cmd qemu-img; then
+      run qemu-img convert -O qcow2 "$__imgpath" "$__newdisk" || return $?
+    else
+      run cp "$__imgpath" "$__newdisk" || return $?
+    fi
+  else
+    log_info "链接克隆（默认）"
+    if os_has_cmd qemu-img; then
+      local __fmt=""
+      __fmt=$(qemu-img info "$__imgpath" 2>/dev/null | awk -F': ' '/^file format/ {print $2}')
+      [ -n "$__fmt" ] || __fmt=qcow2
+      run qemu-img create -f qcow2 -F "$__fmt" -b "$__imgpath" "$__newdisk" "${__disk_ok}G" ||
+        return $?
+    else
+      log_error "没有 qemu-img，无法链接克隆（或用 --full 全量拷贝）"
+      return "$SK_PRECOND"
+    fi
+  fi
+
+  # 域 XML
+  __uuid=$(uuidgen 2>/dev/null || cat /proc/sys/kernel/random/uuid 2>/dev/null || date +%s)
+  __xmlf="${TMPDIR:-/tmp}/vmtoolbox-create-$__name.xml"
+  cat >"$__xmlf" <<EOF
+<domain type='kvm'>
+  <name>$__name</name>
+  <uuid>$__uuid</uuid>
+  <memory unit='MiB'>$__mem_ok</memory>
+  <vcpu placement='static'>$__cpu_ok</vcpu>
+  <os>
+    <type arch='x86_64' machine='pc'>hvm</type>
+    <boot dev='hd'/>
+  </os>
+  <devices>
+    <disk type='file' device='disk'>
+      <driver name='qemu' type='qcow2'/>
+      <source file='$__newdisk'/>
+      <target dev='vda' bus='virtio'/>
+    </disk>
+    <interface type='network'>
+      <source network='$__net_ok'/>
+      <model type='virtio'/>
+    </interface>
+    <graphics type='vnc' port='-1' autoport='yes'/>
+    <console type='pty'/>
+  </devices>
+</domain>
+EOF
+
+  vm_define_file "$__xmlf" || return $?
+  rm -f "$__xmlf"
+  log_ok "域已定义: $__name"
+
+  if [ -z "$__nostart" ]; then
+    vm_start "$__name" || return $?
+    log_ok "虚拟机已启动: $__name"
+  fi
+
+  printf '%s\n' "$__name"
+  return 0
+}
+
+# cmd_deploy_clone —— 克隆现有虚拟机
+cmd_deploy_clone() {
+  local __from=${1:-} __name=${2:-} __full=${3:-}
+  local __disksdir="" __diskdir="" __srcxml="" __s="" __base="" __n=0
+  local __oldfile="" __newfile="" __newname=""
+  local __sdisks="" __nxml=""
+
+  if [ -z "$__from" ] || [ -z "$__name" ]; then
+    if [ -t 0 ]; then
+      [ -n "$__from" ] || vm_ask_name __from "选择源虚拟机（克隆来源）" || return $?
+      [ -n "$__name" ] || ask __name "新虚拟机名称" "clone-$(vm_ts | tail -c 9)" "" || return $?
+    fi
+  fi
+  if [ -z "$__from" ] || [ -z "$__name" ]; then
+    log_error "需要 --from <源VM> --name <新VM>"
+    return "$SK_USAGE"
+  fi
+  if ! vm_exists "$__from" 2>/dev/null; then
+    log_error "源虚拟机不存在: $__from"
+    return "$SK_PRECOND"
+  fi
+  if vm_exists "$__name" 2>/dev/null; then
+    log_error "目标虚拟机已存在: $__name"
+    return "$SK_PRECOND"
+  fi
+  if vm_is_running "$__from" 2>/dev/null; then
+    log_error "源虚拟机在运行，先关机再克隆: $__from"
+    return "$SK_PRECOND"
+  fi
+
+  __disksdir=$(vm_conf VM_DISK_DIR /var/lib/libvirt/images)
+  __srcxml=$(vm_domxml __s "$__from") || return $?
+  __sdisks=$(vm_disks __s "$__from")
+
+  log_info "克隆: $__from → $__name"
+
+  # 拷磁盘
+  while IFS= read -r __s || [ -n "$__s" ]; do
+    [ -n "$__s" ] || continue
+    [ -f "$__s" ] || continue
+    __base=$(basename "$__s")
+    __newfile="$__disksdir/$__name-${__base}"
+    if [ -e "$__newfile" ]; then
+      log_error "目标磁盘已存在: $__newfile"
+      rm -f "$__srcxml"
+      return "$SK_PRECOND"
+    fi
+    log_info "拷贝磁盘: $__base"
+    if os_has_cmd qemu-img; then
+      run qemu-img convert -O qcow2 "$__s" "$__newfile" || {
+        rm -f "$__srcxml"
+        return $?
+      }
+    else
+      run cp "$__s" "$__newfile" || {
+        rm -f "$__srcxml"
+        return $?
+      }
+    fi
+    __n=$((__n + 1))
+  done <<EOF
+$__sdisks
+EOF
+
+  # XML 变换：新名、去 uuid/mac、改磁盘路径
+  __nxml="${TMPDIR:-/tmp}/vmtoolbox-clone-$__name.xml"
+  sed -e "s|<name>$__from</name>|<name>$__name</name>|" \
+      -e '/<uuid>/d' \
+      -e '/<mac address=/d' \
+      "$__srcxml" >"$__nxml"
+
+  # 磁盘 source 路径替换
+  while IFS= read -r __s || [ -n "$__s" ]; do
+    [ -n "$__s" ] || continue
+    [ -f "$__s" ] || continue
+    __base=$(basename "$__s")
+    __newfile="$__disksdir/$__name-${__base}"
+    sed -i.tmp "s|source file='$__s'|source file='$__newfile'|" "$__nxml" && rm -f "$__nxml.tmp"
+  done <<EOF
+$__sdisks
+EOF
+
+  vm_define_file "$__nxml" || {
+    rm -f "$__srcxml" "$__nxml"
+    return $?
+  }
+  rm -f "$__srcxml" "$__nxml"
+  log_ok "克隆完成: ${__name}（$__n 个磁盘）"
+  printf '%s\n' "$__name"
+  return 0
+}
+
+cli_cmd deploy "离线部署（preflight/images/create/clone）" "deploy [preflight|images|create|clone] [-n NAME] [--image FILE] [--from VM] [--cpu N] [--mem MB] [--disk GB] [--full] [--no-start]"

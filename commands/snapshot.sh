@@ -1,0 +1,145 @@
+#!/usr/bin/env bash
+#
+# snapshot 子命令：虚拟机快照管理。
+# 动作：create | list | revert | delete
+# revert/delete 默认演练，--apply 才动手。
+
+cmd_snapshot() {
+  local __name="" __snap="" __desc="" __apply="" __action=""
+
+  cli_opt_init
+  cli_opt __name --name -n 1
+  cli_opt __snap --snap -s 1
+  cli_opt __desc --desc -d 1
+  cli_opt __apply --apply
+  cli_opts "$@" || return $?
+
+  app_conf_load || return $?
+
+  __action=${SK_OPTS_LEFT[0]:-list}
+  case "$__action" in
+    create | list | revert | delete) ;;
+    *)
+      log_error "未知动作: ${__action}（可用: create|list|revert|delete）"
+      return "$SK_USAGE"
+      ;;
+  esac
+
+  vm_need_backend libvirt || return $?
+
+  if [ -z "$__name" ]; then
+    if ! vm_ask_name __name "选择虚拟机"; then
+      log_error "需要 --name <虚拟机>（或在交互终端里运行）"
+      return "$SK_USAGE"
+    fi
+  fi
+  if ! vm_exists "$__name"; then
+    log_error "虚拟机不存在: $__name"
+    return "$SK_PRECOND"
+  fi
+
+  case "$__action" in
+    create)
+      if [ -z "$__snap" ]; then
+        __snap="snap-$(vm_ts)"
+      fi
+      log_info "创建快照: $__name / $__snap"
+      vm_snap_create "$__name" "$__snap" "$__desc"
+      ;;
+    list)
+      printf '=== 快照: %s ===\n' "$__name"
+      if ! os_has_cmd virsh; then
+        printf '\n'
+        return "$SK_PRECOND"
+      fi
+      # 全表输出：名字/创建时间/状态
+      vm_virsh snapshot-list "$__name" 2>/dev/null |
+        sed '1,2d' |
+        awk 'NF {printf "  %-28s %-24s %s\n", $1, $2, $3}'
+      return 0
+      ;;
+    revert)
+      __snapshot_pick_target "$__name" __snap "$__snap"
+      [ -n "$__snap" ] || return "$SK_USAGE"
+      log_info "回滚目标: $__name → $__snap"
+      if [ -z "$__apply" ]; then
+        log_warn "演练模式（未回滚）；加 --apply 才真回滚（未保存数据会丢）"
+        return 0
+      fi
+      if vm_is_running "$__name"; then
+        log_info "虚拟机在运行，先优雅关机"
+        vm_shutdown "$__name" || true
+        # 等关机，最多 30s
+        local __i=0
+        while vm_is_running "$__name" && [ "$__i" -lt 30 ]; do
+          sleep 1
+          __i=$((__i + 1))
+        done
+        if vm_is_running "$__name"; then
+          log_warn "关机超时，强制断电"
+          vm_stop "$__name" || return $?
+        fi
+      fi
+      vm_snap_revert "$__name" "$__snap" || return $?
+      vm_start "$__name" || true
+      log_ok "已回滚并重启: $__name ← $__snap"
+      ;;
+    delete)
+      __snapshot_pick_target "$__name" __snap "$__snap"
+      [ -n "$__snap" ] || return "$SK_USAGE"
+      log_info "删除目标: $__name / $__snap"
+      if [ -z "$__apply" ]; then
+        log_warn "演练模式（未删除）；加 --apply 才真删"
+        return 0
+      fi
+      vm_snap_delete "$__name" "$__snap" || return $?
+      log_ok "快照已删除"
+      ;;
+  esac
+}
+
+# __snapshot_pick_target NAME OUTVAR GIVEN —— 定位要操作的快照：
+# 给了就用；只有一台快照自动用它；多台列出来交互选
+__snapshot_pick_target() {
+  local __tname=${1:-} __out=${2:-} __given=${3:-} __snaps="" __count=0 __pick=""
+  if [ -n "$__given" ]; then
+    _vm_out "$__out" "$__given"
+    return 0
+  fi
+  __snaps=$(vm_snap_list "$__tname")
+  __count=$(printf '%s\n' "$__snaps" | vm_count_lines)
+  if [ "$__count" -eq 0 ]; then
+    log_error "「${__tname}」没有快照"
+    _vm_out "$__out" ""
+    return "$SK_PRECOND"
+  fi
+  if [ "$__count" -eq 1 ]; then
+    _vm_out "$__out" "$__snaps"
+    return 0
+  fi
+  if [ ! -t 0 ]; then
+    log_error "有 $__count 个快照，需要 --snap 指定"
+    _vm_out "$__out" ""
+    return "$SK_USAGE"
+  fi
+  printf '%s\n' "可选快照:"
+  local __i=0 __s=""
+  while IFS= read -r __s || [ -n "$__s" ]; do
+    [ -n "$__s" ] || continue
+    __i=$((__i + 1))
+    printf '  %2d) %s\n' "$__i" "$__s"
+  done <<EOF
+$__snaps
+EOF
+  if ! ask __pick "选择快照（编号或名字）" "" ""; then
+    _vm_out "$__out" ""
+    return $?
+  fi
+  if vm_is_number "$__pick"; then
+    __pick=$(printf '%s\n' "$__snaps" | sed -n "${__pick}p")
+  fi
+  _vm_out "$__out" "$__pick"
+  return 0
+}
+
+cli_cmd snapshot "虚拟机快照管理（create/list/revert/delete）" "snapshot [create|list|revert|delete] [-n NAME] [-s SNAP] [-d DESC] [--apply]"

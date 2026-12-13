@@ -1,0 +1,151 @@
+#!/usr/bin/env bash
+#
+# backup 子命令：离线环境下把虚拟机落成可搬运的备份目录。
+# 动作：all | vm | config | list | verify | prune
+# 数据走 stdout，进度走 log_*。
+
+cmd_backup() {
+  local __name="" __outdir="" __apply="" __action=""
+  local __dir="" __rc=0
+
+  cli_opt_init
+  cli_opt __name --name -n 1
+  cli_opt __outdir --output-dir -o 1
+  cli_opt __apply --apply
+  cli_opts "$@" || return $?
+
+  app_conf_load || return $?
+
+  __action=${SK_OPTS_LEFT[0]:-all}
+
+  case "$__action" in
+    list)
+      cmd_backup_list
+      return $?
+      ;;
+    verify)
+      cmd_backup_verify "${SK_OPTS_LEFT[1]:-}"
+      return $?
+      ;;
+    prune)
+      cmd_backup_prune "$__apply"
+      return $?
+      ;;
+    all | vm | config) ;;
+    *)
+      log_error "未知动作: ${__action}（可用: all|vm|config|list|verify|prune）"
+      return "$SK_USAGE"
+      ;;
+  esac
+
+  vm_need_backend libvirt || return $?
+
+  if [ -n "$__outdir" ]; then
+    __dir="$__outdir"
+  else
+    vm_new_backup_dir __dir "backup" || return $?
+  fi
+  fs_ensure_dir "$__dir" 700 || return "$SK_ERR"
+
+  log_info "备份目录: $__dir"
+
+  case "$__action" in
+    vm)
+      if [ -z "$__name" ]; then
+        if ! vm_ask_name __name "选择虚拟机"; then
+          log_error "需要 --name <虚拟机>（或在交互终端里运行）"
+          return "$SK_USAGE"
+        fi
+      fi
+      vm_backup_vm "$__name" "$__dir" || return $?
+      ;;
+    config)
+      vm_backup_config "$__dir" || return $?
+      ;;
+    all)
+      vm_backup_config "$__dir" || __rc=$?
+      local __n=""
+      while IFS= read -r __n || [ -n "$__n" ]; do
+        [ -n "$__n" ] || continue
+        log_info "备份虚拟机: $__n"
+        if ! vm_backup_vm "$__n" "$__dir"; then
+          log_warn "「${__n}」备份失败，继续其余虚拟机"
+          __rc=$SK_ERR
+        fi
+      done <<EOF
+$(vm_list)
+EOF
+      ;;
+  esac
+
+  vm_backup_write_manifest "$__dir" "$__action" || true
+  log_ok "备份完成: $__dir"
+  printf '%s\n' "$__dir"
+  return "$__rc"
+}
+
+# cmd_backup_list —— 列出备份根目录下所有备份
+cmd_backup_list() {
+  vm_backup_list
+  return $?
+}
+
+# cmd_backup_verify [DIR] —— 校验备份完整性（没给目录就取最新的）
+cmd_backup_verify() {
+  local __dir=${1:-} __root="" __latest=""
+  if [ -z "$__dir" ]; then
+    vm_backup_root __root
+    __latest=$(ls -1t "$__root" 2>/dev/null | head -1)
+    if [ -z "$__latest" ]; then
+      log_error "没有可用备份（先跑 backup all）"
+      return "$SK_PRECOND"
+    fi
+    __dir="$__root/$__latest"
+    log_info "默认校验最新备份: $__dir"
+  fi
+  if [ ! -d "$__dir" ]; then
+    log_error "目录不存在: $__dir"
+    return "$SK_PRECOND"
+  fi
+  vm_backup_verify "$__dir"
+}
+
+# cmd_backup_prune APPLY —— 清理过期备份（默认演练，--apply 真删）
+cmd_backup_prune() {
+  local __apply=${1:-} __root="" __days="" __d="" __age_h="" __mtime="" __rc=0
+  vm_backup_root __root
+  if [ ! -d "$__root" ]; then
+    log_info "备份根目录不存在: $__root"
+    printf 'deleted=0\n'
+    return 0
+  fi
+  __days=$(vm_conf BACKUP_KEEP_DAYS 14)
+
+  log_info "保留最近 $__days 天的备份（${__root}）"
+  while IFS= read -r __d || [ -n "$__d" ]; do
+    [ -n "$__d" ] || continue
+    [ -d "$__d" ] || continue
+    __mtime=$(stat -c '%Y' "$__d" 2>/dev/null || stat -f '%m' "$__d" 2>/dev/null)
+    if [ -z "$__mtime" ]; then
+      continue
+    fi
+    __age_h=$((($(date +%s) - __mtime) / 3600))
+    if [ "$__age_h" -gt $((__days * 24)) ]; then
+      printf '过期: %s（%sh 前）\n' "$(basename "$__d")" "$__age_h"
+      if [ -n "$__apply" ]; then
+        rm -rf "$__d" || __rc=$SK_ERR
+      fi
+    fi
+  done <<EOF
+$(ls -1d "$__root"/* 2>/dev/null)
+EOF
+
+  if [ -n "$__apply" ]; then
+    log_ok "过期备份已清理"
+  else
+    log_warn "演练模式（未删除）；加 --apply 才真删"
+  fi
+  return "$__rc"
+}
+
+cli_cmd backup "离线备份虚拟机（定义+磁盘+宿主配置）" "backup [all|vm|config|list|verify|prune] [-n NAME] [-o DIR] [--apply]"

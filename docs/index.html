@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>vmToolbox — 离线可用的虚拟机运维工具箱</title>
+<meta name="description" content="离线可用、可交互、可扩展的虚拟机运维工具箱：备份、恢复、部署、升级、健康监控、日志排障、清理、空间分析、现场打包、客户机命令执行。">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🖥️</text></svg>">
+<style>
+  :root {
+    --bg: #0d1117; --bg2: #161b22; --bg3: #1c2128;
+    --fg: #e6edf3; --fg2: #9198a1; --fg3: #6e7681;
+    --accent: #3fb950; --accent2: #58a6ff; --warn: #d29922; --danger: #f85149;
+    --border: #30363d; --code: #0d1117;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.6;
+  }
+  a { color: var(--accent2); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  code, pre, .mono { font-family: "SF Mono", Menlo, Monaco, "Cascadia Code", monospace; }
+  code {
+    background: var(--bg3); padding: 2px 6px; border-radius: 6px;
+    font-size: 0.9em; color: #7ee787;
+  }
+  pre code { background: none; padding: 0; color: inherit; font-size: inherit; }
+  pre {
+    background: var(--code); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px 24px; overflow-x: auto;
+    font-size: 13.5px; line-height: 1.7; color: #c9d1d9;
+  }
+  pre .c { color: #8b949e; }
+  pre .g { color: #3fb950; }
+  pre .b { color: #58a6ff; }
+  pre .y { color: #d29922; }
+  pre .r { color: #f85149; }
+
+  .container { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+
+  /* ---- Nav ---- */
+  nav {
+    position: sticky; top: 0; z-index: 50;
+    background: rgba(13,17,23,.85); backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+  }
+  .nav-inner {
+    max-width: 1080px; margin: 0 auto; padding: 14px 24px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .logo { font-weight: 700; font-size: 17px; color: var(--fg); display: flex; align-items: center; gap: 8px; }
+  .logo span { font-size: 20px; }
+  .nav-links { display: flex; gap: 22px; font-size: 14px; }
+  .nav-links a { color: var(--fg2); }
+  .nav-links a:hover { color: var(--fg); text-decoration: none; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 9px 18px; border-radius: 8px; font-size: 14px; font-weight: 600;
+    border: 1px solid var(--border); background: var(--bg2); color: var(--fg);
+    transition: all .15s;
+  }
+  .btn:hover { background: var(--bg3); text-decoration: none; }
+  .btn-primary { background: #238636; border-color: #2ea043; color: #fff; }
+  .btn-primary:hover { background: #2ea043; }
+
+  /* ---- Hero ---- */
+  .hero { padding: 72px 0 48px; text-align: center; }
+  .hero h1 {
+    font-size: clamp(32px, 5vw, 52px); font-weight: 800;
+    letter-spacing: -0.02em; margin-bottom: 16px;
+  }
+  .hero h1 .grad {
+    background: linear-gradient(135deg, #3fb950, #58a6ff, #bc8cff);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .hero p { font-size: 18px; color: var(--fg2); max-width: 660px; margin: 0 auto 32px; }
+  .hero-actions { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; margin-bottom: 28px; }
+  .badges { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-bottom: 40px; }
+  .badge {
+    font-size: 12px; padding: 4px 12px; border-radius: 20px;
+    background: var(--bg2); border: 1px solid var(--border); color: var(--fg2);
+  }
+  .badge b { color: var(--fg); font-weight: 600; }
+
+  /* ---- Terminal frame ---- */
+  .shot {
+    border-radius: 12px; overflow: hidden;
+    border: 1px solid var(--border);
+    box-shadow: 0 8px 40px rgba(0,0,0,.45);
+    margin: 0 auto; max-width: 100%; text-align: left;
+  }
+  .term-bar {
+    background: var(--bg3); padding: 10px 14px;
+    display: flex; align-items: center; gap: 8px;
+    border-bottom: 1px solid var(--border);
+  }
+  .term-bar i { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+  .term-bar .d1 { background: #f85149; } .term-bar .d2 { background: #d29922; } .term-bar .d3 { background: #3fb950; }
+  .term-bar .t { margin-left: 8px; font-size: 12px; color: var(--fg3); font-family: monospace; }
+  .term-body {
+    background: #010409; padding: 18px 20px; overflow-x: auto;
+    font-family: "SF Mono", Menlo, Monaco, monospace;
+    font-size: 13px; line-height: 1.65; color: #c9d1d9; white-space: pre;
+  }
+  .shot-cap { text-align: center; font-size: 13px; color: var(--fg3); margin-top: 16px; }
+
+  /* ---- Sections ---- */
+  section { padding: 56px 0; }
+  .sec-title {
+    font-size: 28px; font-weight: 700; margin-bottom: 8px;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .sec-sub { color: var(--fg2); margin-bottom: 36px; font-size: 15px; }
+
+  .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; }
+  .card {
+    background: var(--bg2); border: 1px solid var(--border);
+    border-radius: 12px; padding: 24px;
+  }
+  .card h3 { font-size: 16px; margin-bottom: 8px; display: flex; align-items: center; gap: 8px; }
+  .card p { font-size: 14px; color: var(--fg2); }
+  .card .icon { font-size: 22px; }
+
+  /* ---- Feature highlight ---- */
+  .feat-row {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 40px;
+    align-items: center; margin-bottom: 56px;
+  }
+  .feat-row.reverse .feat-text { order: 2; }
+  .feat-row h3 { font-size: 22px; font-weight: 700; margin-bottom: 12px; }
+  .feat-row p { color: var(--fg2); font-size: 15px; margin-bottom: 14px; }
+  .feat-list { list-style: none; }
+  .feat-list li {
+    padding: 6px 0; font-size: 14.5px; color: var(--fg2);
+    display: flex; gap: 10px; align-items: flex-start;
+  }
+  .feat-list li::before { content: "✓"; color: var(--accent); font-weight: 700; flex-shrink: 0; }
+
+  /* ---- Commands table ---- */
+  .cmd-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .cmd-table th {
+    text-align: left; padding: 10px 14px; background: var(--bg3);
+    color: var(--fg2); font-weight: 600; border-bottom: 1px solid var(--border);
+  }
+  .cmd-table td { padding: 10px 14px; border-bottom: 1px solid var(--border); }
+  .cmd-table tr:hover td { background: var(--bg2); }
+  .cmd-table code { font-size: 13px; }
+  .tag { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 10px; font-weight: 600; }
+  .tag-low { background: #1f3d2a; color: #3fb950; }
+  .tag-mid { background: #3d3319; color: #d29922; }
+  .tag-high { background: #3d1a1a; color: #f85149; }
+
+  /* ---- Install ---- */
+  .step { display: flex; gap: 18px; margin-bottom: 28px; }
+  .step-num {
+    width: 32px; height: 32px; border-radius: 50%; flex-shrink: 0;
+    background: var(--accent); color: #000; font-weight: 700;
+    display: flex; align-items: center; justify-content: center; font-size: 14px;
+  }
+  .step-body { flex: 1; }
+  .step-body h4 { font-size: 15px; margin-bottom: 6px; }
+  .step-body p { font-size: 14px; color: var(--fg2); margin-bottom: 10px; }
+
+  /* ---- Architecture ---- */
+  .arch {
+    background: var(--bg2); border: 1px solid var(--border);
+    border-radius: 12px; padding: 28px; font-family: monospace;
+    font-size: 13.5px; line-height: 1.9; color: #c9d1d9;
+    overflow-x: auto;
+  }
+  .arch .layer { color: #58a6ff; }
+  .arch .note { color: #8b949e; }
+
+  footer {
+    border-top: 1px solid var(--border); padding: 36px 0;
+    text-align: center; color: var(--fg3); font-size: 13px;
+  }
+  footer a { color: var(--fg2); }
+
+  @media (max-width: 768px) {
+    .feat-row { grid-template-columns: 1fr; }
+    .feat-row.reverse .feat-text { order: 0; }
+    .nav-links { display: none; }
+    .hero { padding: 48px 0 32px; }
+  }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="nav-inner">
+    <div class="logo"><span>🖥️</span> vmToolbox</div>
+    <div class="nav-links">
+      <a href="#features">特性</a>
+      <a href="#quickstart">快速开始</a>
+      <a href="#commands">命令</a>
+      <a href="#extend">扩展</a>
+      <a href="#arch">架构</a>
+      <a href="https://github.com/yi-nology/vmtoolbox">GitHub</a>
+    </div>
+    <a class="btn btn-primary" href="https://github.com/yi-nology/vmtoolbox">⭐ Star</a>
+  </div>
+</nav>
+
+<div class="container">
+
+  <!-- Hero -->
+  <div class="hero">
+    <h1><span class="grad">vmToolbox</span></h1>
+    <p>离线可用、可交互、可扩展的虚拟机运维工具箱。<br>
+      备份 · 恢复 · 部署 · 升级 · 巡检 · 排障 · 清理 · 打包，一套 shell 全覆盖。</p>
+    <div class="hero-actions">
+      <a class="btn btn-primary" href="#quickstart">快速开始</a>
+      <a class="btn" href="https://github.com/yi-nology/vmtoolbox">View on GitHub</a>
+      <a class="btn" href="#extend">当基础库 →</a>
+    </div>
+    <div class="badges">
+      <span class="badge">Bash <b>3.2+</b>（macOS 自带可跑）</span>
+      <span class="badge">完全 <b>离线</b></span>
+      <span class="badge">可 <b>引用</b> 的基础库</span>
+      <span class="badge">基于 <b>shellkit</b></span>
+      <span class="badge"><b>17</b> 个子命令</span>
+    </div>
+    <div class="shot">
+      <div class="term-bar"><i class="d1"></i><i class="d2"></i><i class="d3"></i><span class="t">vmtoolbox --help</span></div>
+<div class="term-body"><span class="c">Usage:</span> vmtoolbox [&lt;options&gt;] &lt;command&gt; [&lt;args&gt;]
+
+<span class="c">Commands:</span>
+  <span class="b">backup</span>    离线备份虚拟机（定义+磁盘+宿主配置）
+  <span class="b">cheat</span>     离线命令速查卡
+  <span class="b">clean</span>     清理过期备份/快照/日志/无主磁盘（默认演练）
+  <span class="b">collect</span>   打包运维现场 / 列出现场包
+  <span class="b">deploy</span>    离线部署（preflight/images/create/clone）
+  <span class="b">diag</span>      排障取材（vm/host/network/all）
+  <span class="b">doctor</span>    工具链与环境自检（只读）
+  <span class="b">exec</span>      在客户机里执行命令（SSH）
+  <span class="b">health</span>    健康巡检（只读）
+  <span class="b">logs</span>      日志查看与收集（collect/vm/host）
+  <span class="b">menu</span>      交互式主菜单（无参数启动时的默认入口）
+  <span class="b">restore</span>   从备份恢复虚拟机 / 宿主配置（默认演练）
+  <span class="b">snapshot</span>  虚拟机快照管理（create/list/revert/delete）
+  <span class="b">space</span>     空间用量分析（report/analyze/backups）
+  <span class="b">upgrade</span>   离线升级（precheck/plan/apply/status）
+  <span class="b">version</span>   版本信息
+  <span class="b">vm</span>        虚拟机生命周期（list/info/start/shutdown/stop/reboot/ip/disks）</div>
+    </div>
+    <div class="shot-cap">17 个子命令，覆盖虚拟机运维全流程</div>
+  </div>
+
+  <!-- Features -->
+  <section id="features">
+    <h2 class="sec-title">🎯 三个入口，一种工具箱</h2>
+    <p class="sec-sub">脚本里直接执行、终端里交互向导、别的工程里当基础库——同一套能力。</p>
+
+    <div class="grid-3">
+      <div class="card">
+        <h3><span class="icon">⌨️</span> 直接执行</h3>
+        <p>每个子命令都是独立的 CLI，退出码语义固定（0/1/2/3/5），可接 cron、CI、告警。</p>
+        <pre style="margin-top:12px"><code>vmtoolbox health all
+vmtoolbox backup all
+vmtoolbox clean backups --apply</code></pre>
+      </div>
+      <div class="card">
+        <h3><span class="icon">🗂️</span> 交互式菜单</h3>
+        <p>无参数启动，分组导航 → 选虚拟机 → 参数向导。危险动作默认演练。</p>
+        <pre style="margin-top:12px"><code>vmtoolbox
+<span class="c"># 1) 虚拟机      6 条
+# 2) 备份与恢复  6 条
+# 3) 部署        4 条
+# ...</span></code></pre>
+      </div>
+      <div class="card">
+        <h3><span class="icon">🔌</span> 可扩展</h3>
+        <p>丢一个 .sh 进 plugins/，命令与菜单项自动接入；vm_* 函数可被外部工程 source。</p>
+        <pre style="margin-top:12px"><code>plugins/mytool.sh
+menu_add "分组" "标题" "vmtoolbox ..."
+vmtoolbox cheat deploy</code></pre>
+      </div>
+    </div>
+
+    <div style="margin-top:48px" class="feat-row">
+      <div class="feat-text">
+        <h3>📦 备份 / 恢复 / 快照</h3>
+        <p>域 XML + 磁盘镜像落成可搬运的备份目录，产物自带 SHA256SUMS，可验可搬。</p>
+        <ul class="feat-list">
+          <li><code>backup all</code> 一键全量（定义+磁盘+宿主网络/存储池配置）</li>
+          <li>关机冷备份干净、在线备份明确提示崩溃一致性</li>
+          <li><code>restore</code> 默认演练，<code>--apply</code> 才真恢复</li>
+          <li><code>backup verify</code> 校验 SHA256，不匹配退出码 5</li>
+        </ul>
+      </div>
+      <div>
+        <div class="shot">
+          <div class="term-bar"><i class="d1"></i><i class="d2"></i><i class="d3"></i><span class="t">vmtoolbox backup vm -n web-01</span></div>
+<div class="term-body"><span class="c">[INFO]</span> 备份目录: /var/backups/vmtoolbox/backup-20260101120000
+<span class="c">[ OK ]</span> 域定义已保存: .../vms/web-01/domain.xml
+<span class="c">[INFO]</span> 复制磁盘: /var/lib/libvirt/images/web-01.qcow2 → ...
+<span class="c">[ OK ]</span> 备份完成: /var/backups/vmtoolbox/backup-20260101120000
+/var/backups/vmtoolbox/backup-20260101120000</div>
+        </div>
+        <div class="shot-cap">备份产物：MANIFEST + SHA256SUMS，backup verify 可验</div>
+      </div>
+    </div>
+
+    <div class="feat-row reverse">
+      <div class="feat-text">
+        <h3>🚀 离线部署 / 升级</h3>
+        <p>离线镜像库（qcow2/iso）创建与克隆虚拟机；离线包目录驱动客户机升级。</p>
+        <ul class="feat-list">
+          <li><code>deploy create</code> 链接克隆（默认）或 <code>--full</code> 全量拷贝</li>
+          <li><code>deploy clone</code> 克隆现有 VM（去 UUID/MAC，改磁盘路径）</li>
+          <li><code>upgrade precheck</code> 查备份新鲜度 / 离线包 / SSH 可达</li>
+          <li><code>upgrade apply</code> scp 分发 .deb/.rpm 并在客户机内安装，状态落盘</li>
+        </ul>
+      </div>
+      <div>
+        <div class="shot">
+          <div class="term-bar"><i class="d1"></i><i class="d2"></i><i class="d3"></i><span class="t">vmtoolbox cheat upgrade</span></div>
+<div class="term-body"><span class="c"># ---- 工作流 ----</span>
+vmtoolbox upgrade precheck -n &lt;vm&gt;     <span class="c"># 备份新鲜度/离线包/SSH 可达</span>
+vmtoolbox upgrade plan --to &lt;VER&gt;      <span class="c"># 打印升级步骤</span>
+<span class="c"># 把 .deb / .rpm 放进 /var/lib/vmtoolbox/upgrade-pkgs/</span>
+vmtoolbox upgrade apply -n &lt;vm&gt; --to &lt;VER&gt; [--reboot]
+vmtoolbox upgrade status               <span class="c"># 升级记录</span>
+
+<span class="c"># ---- 升级前先保障 ----</span>
+vmtoolbox backup vm -n &lt;vm&gt;
+vmtoolbox snapshot create -n &lt;vm&gt; -s pre-upgrade</div>
+        </div>
+        <div class="shot-cap">离线升级工作流速查（cheat 子命令内置）</div>
+      </div>
+    </div>
+
+    <div class="feat-row">
+      <div class="feat-text">
+        <h3>🏥 健康巡检 / 排障取材</h3>
+        <p>宿主机、虚拟机、存储、服务四维只读巡检；出事时一键打包现场。</p>
+        <ul class="feat-list">
+          <li>退出码 0=无故障（可有告警），1=有 FAIL，可直接进 cron</li>
+          <li>阈值全部可配（CPU/内存/磁盘/负载/备份年龄）</li>
+          <li><code>diag vm/host/network</code> 取材落目录，失败项跳过不中断</li>
+          <li><code>collect bundle</code> 打包巡检+空间+清单+环境成一个 tar.gz</li>
+        </ul>
+      </div>
+      <div>
+        <div class="shot">
+          <div class="term-bar"><i class="d1"></i><i class="d2"></i><i class="d3"></i><span class="t">vmtoolbox doctor</span></div>
+<div class="term-body"><span class="c">==&gt;</span> 工具链自检
+<span class="r">[FAIL]</span> 虚拟化后端: none（缺 virsh 与 qemu-img）
+<span class="r">[FAIL]</span> 工具缺失: virsh
+<span class="g">[ OK ]</span> 工具可用: tar
+<span class="g">[ OK ]</span> 工具可用: ssh
+<span class="y">[WARN]</span> /dev/kvm 不存在（未加载 kvm 模块）
+<span class="c">[SKIP]</span> 无配置文件（用内置默认值）
+<span class="c">-----</span> 工具链自检 汇总: ok=5 warn=2 fail=3 skip=2 <span class="c">-----</span></div>
+        </div>
+        <div class="shot-cap">doctor：缺什么能力一目了然，不静默降级</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Quick start -->
+  <section id="quickstart" style="background:var(--bg2); border-top:1px solid var(--border); border-bottom:1px solid var(--border);">
+    <h2 class="sec-title">🚀 快速开始</h2>
+    <p class="sec-sub">三步上手。库随工程走，不需要先装 shellkit。</p>
+
+    <div>
+      <div class="step">
+        <div class="step-num">1</div>
+        <div class="step-body">
+          <h4>克隆</h4>
+          <p>vendor/shellkit 已随仓库带上，克隆即可用。</p>
+          <pre><code>git clone https://github.com/yi-nology/vmtoolbox.git
+cd vmtoolbox</code></pre>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num">2</div>
+        <div class="step-body">
+          <h4>自检</h4>
+          <p>doctor 会告诉你哪些能力可用、哪些因缺工具会跳过。</p>
+          <pre><code>./bin/vmtoolbox doctor</code></pre>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num">3</div>
+        <div class="step-body">
+          <h4>开跑</h4>
+          <p>无参数进交互菜单，或直接指定子命令。</p>
+          <pre><code>./bin/vmtoolbox              <span class="c"># 交互式</span>
+./bin/vmtoolbox health all   <span class="c"># 直接执行</span>
+./bin/vmtoolbox cheat        <span class="c"># 离线速查卡</span></code></pre>
+        </div>
+      </div>
+    </div>
+
+    <div style="margin-top:28px">
+      <pre><code><span class="c"># 配置（可选）</span>
+cp config.example config
+<span class="c"># BACKUP_DIR=/var/backups/vmtoolbox
+# VM_IMAGES_DIR=/var/lib/vmtoolbox/images
+# SSH_USER=root</span>
+
+<span class="c"># 软链进 PATH</span>
+ln -s "$PWD/bin/vmtoolbox" ~/.local/bin/vmtoolbox</code></pre>
+    </div>
+  </section>
+
+  <!-- Commands -->
+  <section id="commands">
+    <h2 class="sec-title">📋 命令一览</h2>
+    <p class="sec-sub">17 个子命令，按运维场景分组。风险等级驱动「默认演练 + --apply」策略。</p>
+
+    <table class="cmd-table">
+      <thead>
+        <tr><th>组</th><th>命令</th><th>作用</th><th>风险</th></tr>
+      </thead>
+      <tbody>
+        <tr><td rowspan="2">生命周期</td>
+          <td><code>vm</code></td><td>虚拟机 list / info / 启停 / 重启 / IP / 磁盘</td>
+          <td><span class="tag tag-mid">medium</span></td></tr>
+        <tr>
+          <td><code>snapshot</code></td><td>快照 create / list / revert / delete（回滚删除需 <code>--apply</code>）</td>
+          <td><span class="tag tag-high">high</span></td></tr>
+
+        <tr><td rowspan="2">备份与恢复</td>
+          <td><code>backup</code></td><td>备份 all / vm / config / list / verify / prune</td>
+          <td><span class="tag tag-mid">medium</span></td></tr>
+        <tr>
+          <td><code>restore</code></td><td>从备份恢复（默认演练，<code>--apply</code> 才动手）</td>
+          <td><span class="tag tag-high">high</span></td></tr>
+
+        <tr><td rowspan="2">部署与升级</td>
+          <td><code>deploy</code></td><td>离线部署 preflight / images / create / clone</td>
+          <td><span class="tag tag-high">high</span></td></tr>
+        <tr>
+          <td><code>upgrade</code></td><td>离线升级 precheck / plan / apply / status</td>
+          <td><span class="tag tag-high">high</span></td></tr>
+
+        <tr><td rowspan="3">监控与排障</td>
+          <td><code>health</code></td><td>健康巡检（只读）host / vms / storage / services</td>
+          <td><span class="tag tag-low">low</span></td></tr>
+        <tr>
+          <td><code>diag</code></td><td>排障取材 vm / host / network / all</td>
+          <td><span class="tag tag-low">low</span></td></tr>
+        <tr>
+          <td><code>logs</code></td><td>日志查看与收集 collect / vm / host</td>
+          <td><span class="tag tag-low">low</span></td></tr>
+
+        <tr><td rowspan="2">清理与空间</td>
+          <td><code>clean</code></td><td>清理备份/快照/日志/无主磁盘（默认演练）</td>
+          <td><span class="tag tag-high">high</span></td></tr>
+        <tr>
+          <td><code>space</code></td><td>空间用量 report / analyze / backups</td>
+          <td><span class="tag tag-low">low</span></td></tr>
+
+        <tr><td rowspan="6">现场与工具</td>
+          <td><code>collect</code></td><td>打包运维现场（bundle / list）</td>
+          <td><span class="tag tag-low">low</span></td></tr>
+        <tr>
+          <td><code>exec</code></td><td>在客户机里执行命令（SSH，支持 --all）</td>
+          <td><span class="tag tag-mid">medium</span></td></tr>
+        <tr><td><code>cheat</code></td><td>离线命令速查卡</td><td><span class="tag tag-low">low</span></td></tr>
+        <tr><td><code>doctor</code></td><td>工具链与环境自检</td><td><span class="tag tag-low">low</span></td></tr>
+        <tr><td><code>menu</code></td><td>交互式主菜单（无参数默认入口）</td><td><span class="tag tag-low">low</span></td></tr>
+        <tr><td><code>version</code></td><td>版本信息</td><td><span class="tag tag-low">low</span></td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- Extend / Embed -->
+  <section id="extend" style="background:var(--bg2); border-top:1px solid var(--border); border-bottom:1px solid var(--border);">
+    <h2 class="sec-title">🔌 扩展与引用</h2>
+    <p class="sec-sub">给别人留钩子：插件丢文件即用，基础库一行 source。</p>
+
+    <div class="feat-row">
+      <div class="feat-text">
+        <h3>写一个插件</h3>
+        <p>放一个 <code>.sh</code> 进 <code>plugins/</code>，命令自动进帮助与补全；再调 <code>menu_add</code> 就进交互菜单。</p>
+        <pre><code><span class="c"># plugins/mytool.sh</span>
+cmd_mytool() {
+  cli_opt_init; cli_opt __who --who -w 1
+  cli_opts "$@" || return $?
+  printf 'hello %s\n' "${__who:-world}"
+}
+cli_cmd mytool "描述" "mytool [--who NAME]"
+
+<span class="c"># 顺手注册进交互菜单</span>
+menu_add "其它" "我的工具" "vmtoolbox mytool"</code></pre>
+      </div>
+      <div>
+        <div class="arch">
+<span class="layer">plugins/*.sh</span>     <span class="note">扩展：cli_cmd + menu_add 即接入</span>
+      ↑ 同权加载
+<span class="layer">commands/*.sh</span>     <span class="note">内置 17 个子命令</span>
+      ↑
+<span class="layer">lib/vm.sh</span>         <span class="note">★ 公开基础库（vm_* / _vm_out）</span>
+<span class="layer">lib/menu.sh</span>       <span class="note">菜单引擎（menu_add / menu_run）</span>
+      ↑
+<span class="layer">lib/app.sh</span>        <span class="note">装配：配置 + 加载 + 插件发现</span>
+      ↑
+<span class="layer">bin/vmtoolbox</span>     <span class="note">入口：无参数进菜单 / 有参数分发</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="feat-row reverse">
+      <div class="feat-text">
+        <h3>当基础库引用</h3>
+        <p>外部工程 source 之后，直接用 <code>vm_*</code> 函数：后端探测、生命周期、快照、备份原语、巡检记账。</p>
+        <pre><code><span class="c"># 对方工程里：</span>
+. vendor/shellkit/lib/bootstrap.sh
+. vendor/vmtoolbox/lib/vm.sh
+
+vm_need_backend libvirt || exit $?
+vm_list
+vm_backup_vm web-01 /var/backups/x
+vm_check_begin "巡检"
+vm_check_ok "vm-a 运行中"
+vm_check_end</code></pre>
+        <p style="margin-top:12px">出参约定 <code>_vm_out</code>、命名空间 <code>_vmx_*</code>、Bash 3.2 兼容——见 AGENTS.md。</p>
+      </div>
+      <div>
+        <div class="shot">
+          <div class="term-bar"><i class="d1"></i><i class="d2"></i><i class="d3"></i><span class="t">vmtoolbox version</span></div>
+<div class="term-body">vmtoolbox 0.1.0
+shellkit 1.13.0
+backend none</div>
+        </div>
+        <div class="shot-cap">版本自报工程与库版本、当前后端</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Architecture -->
+  <section id="arch">
+    <h2 class="sec-title">🏗️ 架构</h2>
+    <p class="sec-sub">四层，每层只认下一层的接口。<code>vm_*</code> 是公开 API，破坏性改动升版本号。</p>
+
+    <div class="grid-3">
+      <div class="card">
+        <h3>🛡️ 硬约定（测试有守卫）</h3>
+        <p>stdout 只给数据，日志走 stderr；出参用 <code>_vm_out</code>；写文件原子；Bash 3.2 兼容。撞名与粘连 bug 都有回归测试。</p>
+      </div>
+      <div class="card">
+        <h3>🔢 退出码是接口</h3>
+        <p>0 成功 / 1 有故障 / 2 用法错 / 3 前置不满足 / 4 网络失败 / 5 校验失败。巡检 0=可接受、1=需处理。</p>
+      </div>
+      <div class="card">
+        <h3>📦 离线优先</h3>
+        <p>不访问外网。只用本机 virsh / qemu-img / ssh / tar。缺工具明确跳过并告警，不静默降级。</p>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<footer>
+  <div class="container">
+    <p>vmToolbox · <a href="https://github.com/yi-nology/vmtoolbox">GitHub</a> ·
+      基于 <a href="https://github.com/yi-nology/shellkit">shellkit</a> ·
+      <a href="https://github.com/yi-nology">yi-nology</a></p>
+    <p style="margin-top:8px">把虚拟机运维变简单</p>
+  </div>
+</footer>
+
+</body>
+</html>

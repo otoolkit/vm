@@ -1,0 +1,128 @@
+#!/usr/bin/env bash
+#
+# vm 子命令：虚拟机生命周期（列表 / 详情 / 启停 / 重启 / IP / 磁盘）。
+# 动作（第一个位置参数）：list | info | start | shutdown | stop | reboot | ip | disks
+# 数据走 stdout，进度走 log_*。缺 --name 且可交互时会列出清单让用户挑。
+
+cmd_vm() {
+  local __name="" __action="" __s="" __ip="" __u="" __disks="" __xml=""
+  cli_opt_init
+  cli_opt __name --name -n 1
+  cli_opts "$@" || return $?
+
+  app_conf_load || return $?
+
+  __action=${SK_OPTS_LEFT[0]:-list}
+  case "$__action" in
+    list | info | start | shutdown | stop | reboot | ip | disks) ;;
+    *)
+      log_error "未知动作: ${__action}（可用: list|info|start|shutdown|stop|reboot|ip|disks）"
+      return "$SK_USAGE"
+      ;;
+  esac
+
+  vm_need_backend libvirt || return $?
+
+  if [ "$__action" != "list" ]; then
+    if [ -z "$__name" ]; then
+      if ! vm_ask_name __name "选择虚拟机"; then
+        log_error "需要 --name <虚拟机>（或在交互终端里运行）"
+        return "$SK_USAGE"
+      fi
+    fi
+    if ! vm_exists "$__name"; then
+      log_error "虚拟机不存在: $__name"
+      return "$SK_PRECOND"
+    fi
+  fi
+
+  case "$__action" in
+    list)
+      cmd_vm_list
+      ;;
+    info)
+      cmd_vm_info "$__name"
+      ;;
+    start)
+      log_info "启动 $__name"
+      vm_start "$__name"
+      ;;
+    shutdown)
+      log_info "优雅关机 $__name"
+      vm_shutdown "$__name"
+      ;;
+    stop)
+      log_warn "强制断电 ${__name}（未保存数据会丢失）"
+      vm_stop "$__name"
+      ;;
+    reboot)
+      log_info "重启 $__name"
+      vm_reboot "$__name"
+      ;;
+    ip)
+      vm_ip __ip "$__name"
+      if [ -n "$__ip" ]; then
+        printf '%s\n' "$__ip"
+      else
+        log_warn "取不到 IP（客户机未跑 qemu-guest-agent / 无 DHCP 租约）"
+        printf '\n'
+        return "$SK_PRECOND"
+      fi
+      ;;
+    disks)
+      vm_disks __disks "$__name"
+      if [ -n "$__disks" ]; then
+        printf '%s\n' "$__disks"
+      else
+        log_warn "「${__name}」没有可见磁盘后端"
+        printf '\n'
+      fi
+      ;;
+  esac
+}
+
+# cmd_vm_list —— 表格：NAME STATE IP
+cmd_vm_list() {
+  local __n="" __s="" __ip=""
+  printf '%-24s %-12s %s\n' "NAME" "STATE" "IP"
+  while IFS= read -r __n || [ -n "$__n" ]; do
+    [ -n "$__n" ] || continue
+    vm_state __s "$__n"
+    vm_ip __ip "$__n"
+    printf '%-24s %-12s %s\n' "$__n" "$__s" "${__ip:--}"
+  done <<EOF
+$(vm_list)
+EOF
+  return 0
+}
+
+# cmd_vm_info NAME —— 单台详情（dominfo 摘要 + IP + 磁盘）
+cmd_vm_info() {
+  local __name=${1:-} __ip="" __disks="" __d="" __sz=0
+  printf '%s\n' "=== $__name ==="
+  vm_virsh dominfo "$__name" 2>/dev/null |
+    sed -n '1,20p' |
+    sed 's/^/  /'
+  vm_ip __ip "$__name"
+  printf '  %-12s %s\n' "IP" "${__ip:--}"
+  printf '  %-12s\n' "DISKS"
+  vm_disks __disks "$__name"
+  if [ -n "$__disks" ]; then
+    while IFS= read -r __d || [ -n "$__d" ]; do
+      [ -n "$__d" ] || continue
+      vm_file_size __sz "$__d"
+      printf '    %-40s %s\n' "$__d" "$(vm_human_size "$__sz")"
+    done <<EOF
+$__disks
+EOF
+  else
+    printf '    %s\n' "--"
+  fi
+  # 快照数
+  local __snaps=0
+  __snaps=$(vm_snap_list "$__name" 2>/dev/null | vm_count_lines)
+  printf '  %-12s %s\n' "SNAPSHOTS" "$__snaps"
+  return 0
+}
+
+cli_cmd vm "虚拟机生命周期（list/info/start/shutdown/stop/reboot/ip/disks）" "vm [list|info|start|shutdown|stop|reboot|ip|disks] [-n NAME]"

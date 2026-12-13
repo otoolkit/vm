@@ -1,0 +1,46 @@
+# vmToolbox 配置样例。
+# 复制成 config 后修改；conf_set 会以 600 权限原子写入。
+# 取值优先级：显式参数 > 环境变量 > 本文件 > 内置默认值。
+
+# ---- 虚拟化后端 ----
+# auto | libvirt | qemu（auto：先 virsh 后 qemu-img）
+VM_BACKEND=auto
+# VM_LIBVIRT_URI=qemu:///system
+# VM_IMAGES_DIR=/var/lib/vmtoolbox/images    # 离线镜像库（qcow2/iso）
+# VM_DISK_DIR=/var/lib/libvirt/images        # 新建磁盘镜像落点
+# VM_STATE_DIR=/var/lib/vmtoolbox/state      # 工具状态与升级记录
+
+# ---- 部署默认规格 ----
+VM_DEFAULT_CPU=2
+VM_DEFAULT_MEM=2048
+VM_DEFAULT_DISK=20
+VM_NETWORK=default
+
+# ---- 备份 ----
+BACKUP_DIR=/var/backups/vmtoolbox
+BACKUP_KEEP_DAYS=14
+# BACKUP_KEEP_COUNT=10
+
+# ---- 收集产物 ----
+# COLLECT_DIR=/var/tmp/vmtoolbox
+# COLLECT_KEEP=7
+
+# ---- SSH / 客户机命令执行 ----
+SSH_USER=root
+# SSH_KEY=/root/.ssh/id_rsa
+SSH_OPTS=-o BatchMode=yes -o ConnectTimeout=5
+
+# ---- 升级（离线包目录 / 安装 ISO）----
+# UPGRADE_PKG_DIR=/var/lib/vmtoolbox/upgrade-pkgs
+# UPGRADE_ISO=
+
+# ---- 健康巡检阈值 ----
+HEALTH_CPU_THRESHOLD=85
+HEALTH_MEM_THRESHOLD=85
+HEALTH_DISK_THRESHOLD=85
+HEALTH_LOAD_THRESHOLD=8
+HEALTH_BACKUP_MAX_AGE_HOURS=48
+
+# ---- 日志 ----
+LOG_TAIL_LINES=500
+# LIBVIRT_LOG_DIR=/var/log/libvirt/qemu
