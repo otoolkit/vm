@@ -106,9 +106,9 @@ _menu_pick() {
   fi
   while [ "$_vmx_tries" -lt 3 ]; do
     _vmx_tries=$((_vmx_tries + 1))
-    if ! ask _vmx_ans "$_vmx_prompt" "" ""; then
-      return $?
-    fi
+    # 注意：不能写成 `if ! ask ...; then return $?; fi` —— `!` 之后的 $? 是 0，
+    # 失败会被吞成成功（EOF 时菜单不退出反而继续跑，issue#2）。
+    ask _vmx_ans "$_vmx_prompt" "" "" || return $?
     if [ -z "$_vmx_ans" ]; then
       log_warn "请选择一个编号"
       continue
@@ -192,9 +192,7 @@ $_vmx_groups
 EOF
     printf '   q) 退出\n'
 
-    if ! _menu_pick _vmx_group "选择分组（编号或名称）" "$_vmx_gcount" "$_vmx_groups" "q|Q|quit|exit"; then
-      return $?
-    fi
+    _menu_pick _vmx_group "选择分组（编号或名称）" "$_vmx_gcount" "$_vmx_groups" "q|Q|quit|exit" || return $?
     case "$_vmx_group" in
       q | Q | quit | exit)
         log_info "再见"
@@ -221,9 +219,7 @@ $_vmx_items
 EOF
     printf '   b) 返回上级\n'
 
-    if ! _menu_pick _vmx_item "选择动作（编号或名称）" "$_vmx_icount" "$_vmx_items" "b|B|back"; then
-      return $?
-    fi
+    _menu_pick _vmx_item "选择动作（编号或名称）" "$_vmx_icount" "$_vmx_items" "b|B|back" || return $?
     case "$_vmx_item" in
       b | B | back)
         continue
