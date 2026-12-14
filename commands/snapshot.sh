@@ -138,7 +138,7 @@ EOF
 # __snapshot_pick_target NAME OUTVAR GIVEN —— 定位要操作的快照：
 # 给了就用；只有一台快照自动用它；多台列出来交互选
 __snapshot_pick_target() {
-  local __tname=${1:-} __out=${2:-} __given=${3:-} __snaps="" __count=0 __pick=""
+  local __tname=${1:-} __out=${2:-} __given=${3:-} __snaps="" __count=0 __pick="" __rc=0
   if [ -n "$__given" ]; then
     _vm_out "$__out" "$__given"
     return 0
@@ -168,10 +168,12 @@ __snapshot_pick_target() {
   done <<EOF
 $__snaps
 EOF
-  if ! ask __pick "选择快照（编号或名字）" "" ""; then
+  # 不能写 if ! ask; then return $? —— `!` 之后 $? 是 0，取消会被当成成功
+  ask __pick "选择快照（编号或名字）" "" "" || {
+    __rc=$?
     _vm_out "$__out" ""
-    return $?
-  fi
+    return "$__rc"
+  }
   if vm_is_number "$__pick"; then
     __pick=$(printf '%s\n' "$__snaps" | sed -n "${__pick}p")
   fi

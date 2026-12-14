@@ -340,16 +340,17 @@ cmd_deploy_clone() {
   lock_acquire vmtoolbox-deploy 10 || return $?
 
   __disksdir=$(vm_conf VM_DISK_DIR /var/lib/libvirt/images)
-  __srcxml=$(vm_domxml __s "$__from") || return $?
-  __sdisks=$(vm_disks __s "$__from")
+  vm_domxml __srcxml "$__from" || return $?
+  vm_disks __sdisks "$__from"
 
   # 基于快照克隆：临时快照护航 —— 记录当前 → 回滚到目标快照 → 拷盘 → 滚回 → 删临时
   if [ -n "$__snap" ]; then
     __tmp_snap="vmtoolbox-preclone-$(vm_ts)"
     log_info "创建临时快照护航: $__tmp_snap"
     vm_snap_create "$__from" "$__tmp_snap" "clone guard" || {
+      __rc=$?
       rm -f "$__srcxml"
-      return $?
+      return "$__rc"
     }
     log_info "回滚到目标快照: $__snap"
     if ! run --no-die vm_virsh snapshot-revert "$__from" "$__snap"; then
@@ -439,8 +440,9 @@ $__sdisks
 EOF
 
   vm_define_file "$__nxml" || {
+    __rc=$?
     rm -f "$__srcxml" "$__nxml"
-    return $?
+    return "$__rc"
   }
   rm -f "$__srcxml" "$__nxml"
   log_ok "克隆完成: ${__name}（$__n 个磁盘${__snap:+，来自快照 $__snap}${__live:+，在线}）"
@@ -612,8 +614,9 @@ EOF
   fi
 
   vm_define_file "$__nxmlbase" || {
+    __rc=$?
     rm -f "$__nxmlbase"
-    return $?
+    return "$__rc"
   }
   rm -f "$__nxmlbase"
 

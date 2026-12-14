@@ -203,7 +203,7 @@ vm_virsh() {
   fi
 }
 
-# vm_tool_version CMD —— 工具版本号（各家参数不一致，逐个试）；取不到输出空行
+# vm_tool_version CMD —— 工具版本号（各家参数不一致，逐个试）；解析不出输出 ?
 vm_tool_version() {
   local _vmx_c=${1:-} _vmx_line=""
   if [ -z "$_vmx_c" ] || ! os_has_cmd "$_vmx_c"; then
@@ -506,6 +506,9 @@ vm_backup_write_manifest() {
       _vmx_ok=0
       break
     }
+    # os_sha256 读不到文件时是「退出码 0 + 空输出」，别把空哈希写进清单
+    # （否则 verify 会把空行当格式不对静默跳过，等于漏了一个文件）
+    [ -n "$_vmx_h" ] || continue
     printf '%s  %s\n' "$_vmx_h" "$_vmx_f" >>"$_vmx_sum"
   done <<EOF
 $(cd "$_vmx_dir" 2>/dev/null && find . -type f ! -name SHA256SUMS ! -name MANIFEST.txt | sort)
@@ -550,6 +553,11 @@ vm_backup_verify() {
       log_warn "没有 shasum/sha256sum，跳过"
       return 0
     }
+    # os_sha256 读不到文件时退出码是 0，只有输出为空才能区分
+    if [ -z "$_vmx_h" ]; then
+      log_error "文件读不到（已丢或无权限）: $_vmx_f"
+      return "$SK_VERIFY"
+    fi
     if [ "$_vmx_h" != "$_vmx_want" ]; then
       log_error "校验和不匹配: $_vmx_f"
       return "$SK_VERIFY"
@@ -826,18 +834,21 @@ vm_mtime_str() {
   if [ -n "$_vmx_t" ]; then
     _vmx_t=${_vmx_t%%.*}
   else
-    _vmx_t=$(stat -f '%Sm' "$_vmx_f" 2>/dev/null) || _vmx_t=""
+    # BSD stat 默认给 "Dec 14 13:14:42 2026" 这种本地格式，-t 才是 ISO；
+    # 不带 -t 的话 macOS 与 Linux 输出两个样，备份列表的时间列对不上。
+    _vmx_t=$(stat -f '%Sm' -t '%Y-%m-%d %H:%M:%S' "$_vmx_f" 2>/dev/null) || _vmx_t=""
   fi
   printf '%s\n' "$_vmx_t"
   return 0
 }
 
-# vm_age_hours FILE —— mtime 距今小时数；取不到输出空
+# vm_age_hours FILE —— mtime 距今小时数；取不到输出空并返回 1
+# 注意取不到就是空，不是 0 —— 0 是「刚备份完」，未知说成 0 会让新鲜度检查误报通过。
 vm_age_hours() {
   local _vmx_f=${1:-} _vmx_t=""
   _vmx_t=$(vm_mtime "$_vmx_f")
   if [ "$_vmx_t" = "0" ]; then
-    printf '0\n'
+    printf '\n'
     return 1
   fi
   printf '%s\n' "$((($(date +%s) - _vmx_t) / 3600))"
@@ -870,7 +881,9 @@ EOF
 #   USER@IP 之后一律是远端命令（不要加 -- ，ssh 会把它拼进远端命令）。
 #   失败只回码不 die。
 vm_ssh() {
-  local _vmx_uh="" _vmx_opts="" _vmx_key="" _vmx_extra=""
+  local _vmx_uh="" _vmx_opts="" _vmx_path=""
+  # 密钥与额外选项走数组：路径带空格时不能靠字符串拼接 + 无引号展开
+  local _vmx_key=() _vmx_extra=()
   while [ "$#" -gt 0 ]; do
     case "${1:-}" in
       --)
@@ -882,7 +895,8 @@ vm_ssh() {
           log_error "vm_ssh: -i 需要密钥路径"
           return "$SK_USAGE"
         fi
-        _vmx_extra="$_vmx_extra -i $2"
+        _vmx_extra[${#_vmx_extra[@]}]=-i
+        _vmx_extra[${#_vmx_extra[@]}]=$2
         shift 2
         ;;
       -o)
@@ -890,11 +904,12 @@ vm_ssh() {
           log_error "vm_ssh: -o 需要选项值"
           return "$SK_USAGE"
         fi
-        _vmx_extra="$_vmx_extra -o $2"
+        _vmx_extra[${#_vmx_extra[@]}]=-o
+        _vmx_extra[${#_vmx_extra[@]}]=$2
         shift 2
         ;;
       -*)
-        _vmx_extra="$_vmx_extra $1"
+        _vmx_extra[${#_vmx_extra[@]}]=$1
         shift
         ;;
       *)
@@ -909,34 +924,33 @@ vm_ssh() {
   fi
   shift
   _vmx_opts=$(vm_conf SSH_OPTS "-o BatchMode=yes -o ConnectTimeout=5")
-  _vmx_key=$(vm_conf SSH_KEY "")
-  if [ -n "$_vmx_key" ] && [ -f "$_vmx_key" ]; then
-    _vmx_key="-i $_vmx_key"
-  else
-    _vmx_key=""
+  _vmx_path=$(vm_conf SSH_KEY "")
+  if [ -n "$_vmx_path" ] && [ -f "$_vmx_path" ]; then
+    _vmx_key[0]=-i
+    _vmx_key[1]=$_vmx_path
   fi
   # 额外选项放最前：OpenSSH 的 -o 是先到先得，调用方指定的 ConnectTimeout
   # 必须盖过 SSH_OPTS 里的默认值，否则 exec --timeout 会被静默忽略。
   # shellcheck disable=SC2086
-  run --no-die ssh $_vmx_extra $_vmx_opts $_vmx_key "$_vmx_uh" "$@"
+  run --no-die ssh ${_vmx_extra[@]+"${_vmx_extra[@]}"} $_vmx_opts ${_vmx_key[@]+"${_vmx_key[@]}"} "$_vmx_uh" "$@"
 }
 
 # vm_scp SRC... DEST —— SCP 统一入口（同上）
 vm_scp() {
-  local _vmx_opts="" _vmx_key=""
+  local _vmx_opts="" _vmx_path=""
+  local _vmx_key=()
   if [ "$#" -lt 2 ]; then
     log_error "vm_scp 需要 SRC... DEST"
     return "$SK_USAGE"
   fi
   _vmx_opts=$(vm_conf SSH_OPTS "-o BatchMode=yes -o ConnectTimeout=5")
-  _vmx_key=$(vm_conf SSH_KEY "")
-  if [ -n "$_vmx_key" ] && [ -f "$_vmx_key" ]; then
-    _vmx_key="-i $_vmx_key"
-  else
-    _vmx_key=""
+  _vmx_path=$(vm_conf SSH_KEY "")
+  if [ -n "$_vmx_path" ] && [ -f "$_vmx_path" ]; then
+    _vmx_key[0]=-i
+    _vmx_key[1]=$_vmx_path
   fi
   # shellcheck disable=SC2086
-  run --no-die scp $_vmx_opts $_vmx_key "$@"
+  run --no-die scp $_vmx_opts ${_vmx_key[@]+"${_vmx_key[@]}"} "$@"
 }
 
 # ---------- 输入校验（薄封装 shellkit validate_*，统一中文报错 + SK_USAGE）----------
@@ -1187,9 +1201,8 @@ EOF
 
   while [ "$_vmx_tries" -lt 3 ]; do
     _vmx_tries=$((_vmx_tries + 1))
-    if ! ask _vmx_ans "${_vmx_prompt}（编号或名字）" "" ""; then
-      return $?
-    fi
+    # 不能写 if ! ask; then return $? —— `!` 之后 $? 是 0，EOF 会被当成选好了
+    ask _vmx_ans "${_vmx_prompt}（编号或名字）" "" "" || return $?
     if [ -z "$_vmx_ans" ]; then
       continue
     fi

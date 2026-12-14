@@ -62,7 +62,8 @@ cmd_logs_vm() {
 # cmd_logs_host TAIL —— 打印宿主机 libvirt 日志尾部
 cmd_logs_host() {
   local __tail=${1:-} __lldir="" __got=0
-  __lldir=$(vm_conf LIBVIRT_LOG_DIR /var/log/libvirt)
+  # LIBVIRT_LOG_DIR 是 qemu 日志目录（见 config.example）；libvirtd.log 在它的父目录
+  __lldir=$(dirname "$(vm_conf LIBVIRT_LOG_DIR /var/log/libvirt/qemu)")
 
   if os_has_cmd journalctl; then
     printf '%s\n' "=== journalctl -u libvirtd（最后 $__tail 行）==="
@@ -85,7 +86,7 @@ cmd_logs_host() {
 # cmd_logs_collect NAME OUTDIR TAIL —— 收集日志到文件
 cmd_logs_collect() {
   local __name=${1:-} __outdir=${2:-} __tail=${3:-}
-  local __dir="" __logdir="" __f="" __rc=0
+  local __dir="" __logdir="" __lldir="" __f="" __rc=0
 
   if [ -n "$__outdir" ]; then
     vm_req_out_dir "--output-dir" "$__outdir" || return $?
@@ -98,22 +99,26 @@ cmd_logs_collect() {
   fs_ensure_dir "$__dir" 700 || return "$SK_ERR"
   log_info "日志收集目录: $__dir"
 
-  __logdir=$(vm_conf LIBVIRT_LOG_DIR /var/log/libvirt)
+  # LIBVIRT_LOG_DIR 是 qemu 日志目录（与 cmd_logs_vm 同一含义）；
+  # libvirtd.log 在它的父目录。之前这里把它当 libvirt 根再拼 /qemu/，
+  # 按 config.example 的值会拼成 .../qemu/qemu/<vm>.log，永远找不到。
+  __logdir=$(vm_conf LIBVIRT_LOG_DIR /var/log/libvirt/qemu)
+  __lldir=$(dirname "$__logdir")
 
   # VM 日志
   if [ -n "$__name" ]; then
-    if [ -f "$__logdir/qemu/$__name.log" ]; then
-      tail -"$__tail" "$__logdir/qemu/$__name.log" >"$__dir/vm-$__name.log" 2>/dev/null || true
+    if [ -f "$__logdir/$__name.log" ]; then
+      tail -"$__tail" "$__logdir/$__name.log" >"$__dir/vm-$__name.log" 2>/dev/null || true
       log_ok "已收集: vm-$__name.log"
     else
-      log_warn "没有 VM 日志: $__logdir/qemu/$__name.log"
+      log_warn "没有 VM 日志: $__logdir/$__name.log"
     fi
   else
     local __n=""
     while IFS= read -r __n || [ -n "$__n" ]; do
       [ -n "$__n" ] || continue
-      if [ -f "$__logdir/qemu/$__n.log" ]; then
-        tail -"$__tail" "$__logdir/qemu/$__n.log" >"$__dir/vm-$__n.log" 2>/dev/null || true
+      if [ -f "$__logdir/$__n.log" ]; then
+        tail -"$__tail" "$__logdir/$__n.log" >"$__dir/vm-$__n.log" 2>/dev/null || true
       fi
     done <<EOF
 $(vm_list 2>/dev/null)
@@ -125,8 +130,8 @@ EOF
   if os_has_cmd journalctl; then
     journalctl -u libvirtd -n "$__tail" --no-pager >"$__dir/libvirtd-journal.txt" 2>/dev/null || true
   fi
-  if [ -f "$__logdir/libvirtd.log" ]; then
-    tail -"$__tail" "$__logdir/libvirtd.log" >"$__dir/libvirtd.log" 2>/dev/null || true
+  if [ -f "$__lldir/libvirtd.log" ]; then
+    tail -"$__tail" "$__lldir/libvirtd.log" >"$__dir/libvirtd.log" 2>/dev/null || true
   fi
 
   printf '%s\n' "$__dir"

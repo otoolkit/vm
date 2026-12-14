@@ -255,7 +255,8 @@ cmd_backup_prune() {
     __age_h=$((($(date +%s) - __mtime) / 3600))
     if [ "$__age_h" -gt $((__days * 24)) ]; then
       printf '过期: %s（%sh 前）\n' "$(basename "$__d")" "$__age_h"
-      __cand="$__cand $__d"
+      __cand="${__cand}${__cand:+
+}$__d"
       __cnt=$((__cnt + 1))
     fi
   done <<EOF
@@ -272,10 +273,14 @@ EOF
   fi
   vm_confirm_dangerous "将永久删除以上过期备份（共 $__cnt 个）" || return 0
 
-  # 第二趟：真删
-  for __d in $__cand; do
+  # 第二趟：真删（逐行读，不能 for 展开——目录名带空格会被拆成相对路径，
+  # rm -rf 删到当前目录下的同名碎片上去）
+  while IFS= read -r __d || [ -n "$__d" ]; do
+    [ -n "$__d" ] || continue
     rm -rf "$__d" || __rc=$SK_ERR
-  done
+  done <<EOF
+$__cand
+EOF
   log_ok "过期备份已清理"
   return "$__rc"
 }

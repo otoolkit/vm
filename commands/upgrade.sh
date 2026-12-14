@@ -68,13 +68,17 @@ cmd_upgrade_precheck() {
   # 备份新鲜度
   vm_backup_root __root
   if [ -d "$__root" ]; then
-    __latest=$(ls -1t "$__root" 2>/dev/null | head -1)
+    # 只认目录：根下可能有散文件，ls -1t | head -1 会挑中文件
+    vm_backup_latest __latest
     if [ -n "$__latest" ]; then
-      __age_h=$(vm_age_hours "$__root/$__latest")
-      if [ "$__age_h" -le "$__max" ]; then
-        vm_check_ok "备份新鲜: ${__latest}（${__age_h}h 前）"
+      __age_h=$(vm_age_hours "$__latest")
+      # 时间未知 = 证明不了新鲜 → 预检不能放行
+      if [ -z "$__age_h" ]; then
+        vm_check_fail "备份时间未知: ${__latest##*/}（mtime 读不到；先跑 backup all）"
+      elif [ "$__age_h" -le "$__max" ]; then
+        vm_check_ok "备份新鲜: ${__latest##*/}（${__age_h}h 前）"
       else
-        vm_check_fail "备份过旧: ${__latest}（${__age_h}h > ${__max}h；先跑 backup all）"
+        vm_check_fail "备份过旧: ${__latest##*/}（${__age_h}h > ${__max}h；先跑 backup all）"
       fi
     else
       vm_check_fail "没有备份（先跑 backup all）"

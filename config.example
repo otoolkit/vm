@@ -43,4 +43,5 @@ HEALTH_BACKUP_MAX_AGE_HOURS=48
 
 # ---- 日志 ----
 LOG_TAIL_LINES=500
-# LIBVIRT_LOG_DIR=/var/log/libvirt/qemu
+# LIBVIRT_LOG_DIR=/var/log/libvirt/qemu    # 每台 VM 的 qemu 日志目录（<name>.log 就在这里）
+#                                          # 宿主 libvirtd.log 取它的父目录

@@ -122,8 +122,14 @@ if [ "$DO_UNINSTALL" -eq 1 ]; then
     exit 1
   }
   rm -f "$LINK_DIR/$NAME"
+  # 先做正向认定：必须真是本工具的安装目录（有 bin/<name>）才敢删。
+  # 只靠黑名单挡不住 /var、/Users、/home 这类路径，rm -rf 到了就是灾难。
+  if [ ! -f "$PREFIX/bin/$NAME" ]; then
+    echo "install.sh: ${PREFIX} 不像 ${NAME} 安装目录（没有 bin/${NAME}），拒绝删除" >&2
+    exit 3
+  fi
   case "$PREFIX" in
-    "" | "/" | "$HOME" | "/usr" | "/usr/local" | "/opt")
+    "" | "/" | "$HOME" | /usr | /usr/local | /opt | /var | /etc | /home | /Users | /Library | /System | /bin | /sbin | /boot | /dev | /proc | /sys | /root | /Applications | /Volumes)
       echo "install.sh: 拒绝删除可疑目录: '$PREFIX'" >&2
       exit 3
       ;;

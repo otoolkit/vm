@@ -123,7 +123,8 @@ __diag_host() {
     journalctl -u libvirtd -n "$__tail" --no-pager >"$__dir/libvirtd-journal.txt" 2>/dev/null || true
   fi
   local __lldir=""
-  __lldir=$(vm_conf LIBVIRT_LOG_DIR /var/log/libvirt)
+  # LIBVIRT_LOG_DIR 是 qemu 日志目录；libvirtd.log 在它的父目录
+  __lldir=$(dirname "$(vm_conf LIBVIRT_LOG_DIR /var/log/libvirt/qemu)")
   if [ -f "$__lldir/libvirtd.log" ]; then
     tail -"$__tail" "$__lldir/libvirtd.log" >"$__dir/libvirtd-log-tail.txt" 2>/dev/null || true
   fi

@@ -37,7 +37,8 @@ app_help_cmd() {
   printf '\n%s\n' \
     "Exit codes: 0=ok 1=fail 2=usage 3=precondition 4=network 5=verify"
   printf '%s\n' \
-    "Notes: stdout=data / logs=stderr; dangerous ops are dry-run (--apply to execute)"
+    "Notes: stdout=data / logs=stderr; dangerous ops are dry-run (--apply to execute)" \
+    "      -y/--yes skips the second confirm (any position before --)"
   printf '%s\n' \
     "More: $_vmx_prog llms (AI reference) · $_vmx_prog --help (all commands)"
   return 0

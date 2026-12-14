@@ -74,7 +74,14 @@ cmd_collect_bundle() {
 
   # 6. 配置（敏感行打码）
   if [ -f "$APP_CONF" ]; then
-    sed 's/\(PASSWORD\|SECRET\|KEY\|TOKEN\)=.*/\1=***/I' "$APP_CONF" >"$__work/config.txt" 2>/dev/null || true
+    # BSD sed 没有 I 标记（GNU 独有），用 awk 的 tolower 才跨平台
+    awk '
+      /^[A-Za-z_][A-Za-z0-9_]*=/ {
+        k = $0; sub(/=.*/, "", k); lk = tolower(k)
+        if (lk ~ /password|secret|token/ || lk ~ /(^|_)key$/) { print k "=***"; next }
+      }
+      { print }
+    ' "$APP_CONF" >"$__work/config.txt" 2>/dev/null || true
   fi
 
   # 7. 环境
@@ -98,12 +105,13 @@ cmd_collect_bundle() {
   rm -rf "$__work"
 
   # 清理旧包（只删自己的 incident-*.tar.gz）
+  # ls -1t 是新的在前：跳过最新的 __keep 个，其余删掉。
+  # 不能倒着数——那样删的是最新的，连刚生成的这个包都会被自己清掉。
   local __n=0 __f=""
-  __n=$(ls -1t "$__dir"/incident-*.tar.gz 2>/dev/null | vm_count_lines)
   while IFS= read -r __f || [ -n "$__f" ]; do
     [ -n "$__f" ] || continue
-    __n=$((__n - 1))
-    if [ "$__n" -ge "$__keep" ]; then
+    __n=$((__n + 1))
+    if [ "$__n" -gt "$__keep" ]; then
       rm -f "$__f" 2>/dev/null || true
     fi
   done <<EOF

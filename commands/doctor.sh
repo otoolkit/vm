@@ -134,15 +134,18 @@ cmd_doctor() {
   # 备份新鲜度（有备份目录才看）
   vm_backup_root __d
   if [ -d "$__d" ]; then
-    local __newest="" __age_h="" __max=48
+    local __latest="" __age_h="" __max=48
     __max=$(vm_conf HEALTH_BACKUP_MAX_AGE_HOURS 48)
-    __newest=$(ls -1t "$__d" 2>/dev/null | head -1)
-    if [ -n "$__newest" ]; then
-      __age_h=$(vm_age_hours "$__d/$__newest")
-      if [ "$__age_h" -le "$__max" ]; then
-        vm_check_ok "最近备份: ${__newest}（${__age_h}h 前）"
+    # 只认目录：根下可能有散文件，ls -1t | head -1 会挑中文件
+    vm_backup_latest __latest
+    if [ -n "$__latest" ]; then
+      __age_h=$(vm_age_hours "$__latest")
+      if [ -z "$__age_h" ]; then
+        vm_check_warn "备份时间未知: ${__latest##*/}（mtime 读不到）"
+      elif [ "$__age_h" -le "$__max" ]; then
+        vm_check_ok "最近备份: ${__latest##*/}（${__age_h}h 前）"
       else
-        vm_check_warn "最近备份太旧: ${__newest}（${__age_h}h 前 > ${__max}h）"
+        vm_check_warn "最近备份太旧: ${__latest##*/}（${__age_h}h 前 > ${__max}h）"
       fi
     else
       vm_check_warn "备份目录是空的: $__d"

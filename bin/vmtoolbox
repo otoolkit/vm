@@ -71,4 +71,35 @@ if [ "$#" -ge 2 ] && cli_has "${1:-}" && [ "$1" != "exec" ]; then
   done
 fi
 
+# -y/--yes 任意位置都认（只扫到 -- 为止，exec 的远端命令不受影响）。
+# cli_run 的全局选项只吃子命令之前的，写在末尾会被当成子命令选项报「unknown option」，
+# 而 `-y` 是最常顺手放在末尾的那一个，所以这里先摘掉。
+if [ "$#" -ge 2 ]; then
+  __yargs=()
+  __yn=0 __yended=0
+  for __arg in "$@"; do
+    if [ "$__yended" -eq 1 ]; then
+      __yargs[${#__yargs[@]}]=$__arg
+      continue
+    fi
+    case "$__arg" in
+      --)
+        __yended=1
+        __yargs[${#__yargs[@]}]=$__arg
+        ;;
+      -y | --yes)
+        __yn=1
+        ;;
+      *)
+        __yargs[${#__yargs[@]}]=$__arg
+        ;;
+    esac
+  done
+  if [ "$__yn" -eq 1 ]; then
+    set -- ${__yargs[@]+"${__yargs[@]}"}
+    SHELLKIT_NONINTERACTIVE=1
+    export SHELLKIT_NONINTERACTIVE
+  fi
+fi
+
 cli_run "$@"

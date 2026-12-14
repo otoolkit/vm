@@ -39,9 +39,8 @@ cmd_restore() {
       log_error "没有可用备份（先跑 backup all）"
       return "$SK_PRECOND"
     fi
-    if ! ask __pick "选择备份目录（备份根目录下的名字或完整路径）" "" ""; then
-      return $?
-    fi
+    # 不能写 if ! ask; then return $? —— `!` 之后 $? 是 0，取消会被当成成功
+    ask __pick "选择备份目录（备份根目录下的名字或完整路径）" "" "" || return $?
     case "$__pick" in
       /*) __dir="$__pick" ;;
       *) __dir="$__root/$__pick" ;;
