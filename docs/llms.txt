@@ -79,7 +79,7 @@
 
 ```
 $ vmtoolbox version
-vmtoolbox 0.2.1
+vmtoolbox 0.2.2
 shellkit 1.13.0
 backend none          # libvirt | qemu | none（auto 探测）
 
