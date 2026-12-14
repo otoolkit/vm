@@ -440,7 +440,15 @@ vm_backup_vm() {
     _vmx_base=$(basename "$_vmx_path")
     log_info "复制磁盘: $_vmx_path → $_vmx_dir/vms/$_vmx_name/$_vmx_base"
     if os_has_cmd qemu-img; then
-      if ! run --no-die qemu-img convert -O qcow2 "$_vmx_path" "$_vmx_dir/vms/$_vmx_name/$_vmx_base"; then
+      # 非 shut off（running/paused/...）的 VM 镜像被 qemu 持共享写锁，
+      # 裸 convert 报 "Failed to get shared write lock"（181 实测）；
+      # --force-share 需要 qemu >= 4.0，旧版本不认识该选项 ⇒ 失败退回原样。
+      if [ "$_vmx_s" != "shut off" ] &&
+        run --no-die qemu-img convert --force-share -O qcow2 "$_vmx_path" "$_vmx_dir/vms/$_vmx_name/$_vmx_base"; then
+        :
+      elif run --no-die qemu-img convert -O qcow2 "$_vmx_path" "$_vmx_dir/vms/$_vmx_name/$_vmx_base"; then
+        :
+      else
         log_error "磁盘复制失败: $_vmx_path"
         return "$SK_ERR"
       fi
