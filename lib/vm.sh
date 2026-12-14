@@ -440,9 +440,16 @@ vm_backup_vm() {
     _vmx_base=$(basename "$_vmx_path")
     log_info "复制磁盘: $_vmx_path → $_vmx_dir/vms/$_vmx_name/$_vmx_base"
     if os_has_cmd qemu-img; then
-      if ! run --no-die qemu-img convert -O qcow2 "$_vmx_path" "$_vmx_dir/vms/$_vmx_name/$_vmx_base"; then
-        log_error "磁盘复制失败: $_vmx_path"
-        return "$SK_ERR"
+      # 运行中的 VM：qemu 持着镜像的写锁，裸 convert 拿不到锁直接失败
+      # （qemu-img: Failed to get shared "write" lock，181 实测）⇒ 先带
+      # --force-share（qemu >= 4.0）。老 qemu 不认这个旗标 ⇒ 失败后回退裸
+      # convert（issue #7：info 路径早修了，convert 路径漏了）。
+      # 与 vm_qemu_virtual_bytes 同一套「先带旗标、失败再回退」的做法。
+      if ! run --no-die qemu-img convert --force-share -O qcow2 "$_vmx_path" "$_vmx_dir/vms/$_vmx_name/$_vmx_base"; then
+        if ! run --no-die qemu-img convert -O qcow2 "$_vmx_path" "$_vmx_dir/vms/$_vmx_name/$_vmx_base"; then
+          log_error "磁盘复制失败: $_vmx_path"
+          return "$SK_ERR"
+        fi
       fi
     else
       if ! run --no-die cp "$_vmx_path" "$_vmx_dir/vms/$_vmx_name/$_vmx_base"; then
