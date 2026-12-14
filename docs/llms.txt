@@ -26,9 +26,9 @@
 |---|---|---|---|
 | `vm` | `list` `info` `start` `shutdown` `stop` `reboot` `ip` `disks` `delete` | `-n NAME` `--json`(list) `--apply`(stop/delete) `--keep-disks` | low~high(delete) |
 | `snapshot` | `create` `list` `revert` `delete` | `-n NAME` `--all` `--json` `-s SNAP` `--apply` | high（回滚/删） |
-| `backup` | `all` `vm` `config` `list` `verify` `prune` | `-n NAME` `-o DIR` `--json`(list) `--apply`(prune) | medium |
+| `backup` | `all` `vm` `config` `list` `verify` `prune` `info` | `-n NAME` `-o DIR` `--json`(list) `--apply`(prune) | medium |
 | `restore` | `vm` `config` `list` | `-n NAME` `-f DIR` `--apply` `--force` | high |
-| `deploy` | `preflight` `images` `create` `clone` | `--image FILE` `--from VM` `--snapshot SNAP` `--live` `--cpu/--mem/--disk` `--full` | high |
+| `deploy` | `preflight` `images` `create` `clone` `from-backup` | `--image FILE` `--from VM` `--backup SRC` `--from-vm VM` `--snapshot SNAP` `--live` `--cpu/--mem/--net` | high |
 | `upgrade` | `precheck` `plan` `apply` `status` | `-n NAME` `--to VER` `--pkg-dir DIR` `--reboot` | high |
 | `health` | `all` `host` `vms` `storage` `services` | `-n NAME` `--json` | low（只读） |
 | `diag` | `vm` `host` `network` `all` | `-n NAME` `-o DIR` | low |
@@ -60,6 +60,8 @@
 - **在客户机里跑命令**：`vmtoolbox exec -n <vm> -- uname -a`；批量 `exec --all -- df -h`
 - **清理**：先 `vmtoolbox clean backups`（演练）再 `--apply`
 - **删除一台虚机**：`vmtoolbox vm delete -n <vm>`（演练列清单）→ 加 `--apply`；只要定义不要磁盘加 `--keep-disks`
+- **看备份里有什么**：`vmtoolbox backup info <dir|tar.gz>`（虚机清单、规格、磁盘、大小；缺省看最新备份）
+- **从备份重新部署（灾难恢复）**：`vmtoolbox deploy from-backup -b <dir|tar.gz> --from-vm <vm> --name <新名> [--cpu N --mem MB --net NET]`——先校验 SHA256，落新身份磁盘、改写 XML（名/UUID/MAC/路径/规格），支持 .tar.gz 直接吃
 - **从已有快照开新机**：`vmtoolbox deploy clone --from <vm> --snapshot <snap> --name <new>`（临时快照护航，源机状态自动复位）
 - **运行中直接克隆**：`vmtoolbox deploy clone --from <vm> --name <new> --live`（崩溃一致性，源机不停）
 - **看网络情况**：`vmtoolbox network all`（网络/网卡 IP/DHCP 租约）；`network vm -n <vm>` 单台

@@ -32,6 +32,7 @@ menu_register_defaults() {
   menu_add "备份与恢复" "备份全部虚拟机" "vmtoolbox backup all"
   menu_add "备份与恢复" "备份单台虚拟机" "vmtoolbox backup vm"
   menu_add "备份与恢复" "备份清单列表" "vmtoolbox backup list"
+  menu_add "备份与恢复" "备份详情（内容一览）" "vmtoolbox backup info"
   menu_add "备份与恢复" "校验备份完整性" "vmtoolbox backup verify"
   menu_add "备份与恢复" "清理过期备份" "vmtoolbox clean backups"
   menu_add "备份与恢复" "恢复虚拟机（先演练）" "vmtoolbox restore vm"
@@ -40,6 +41,7 @@ menu_register_defaults() {
   menu_add "部署" "查看离线镜像库" "vmtoolbox deploy images"
   menu_add "部署" "从镜像创建虚拟机" "vmtoolbox deploy create"
   menu_add "部署" "克隆现有虚拟机（可选快照）" "vmtoolbox deploy clone"
+  menu_add "部署" "从备份重新部署（灾备）" "vmtoolbox deploy from-backup"
 
   menu_add "升级" "升级预检" "vmtoolbox upgrade precheck"
   menu_add "升级" "打印升级步骤" "vmtoolbox upgrade plan"

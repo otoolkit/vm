@@ -749,14 +749,14 @@ ln -s "$PWD/bin/vmtoolbox" ~/.local/bin/vmtoolbox</code></pre>
           <td><span class="tag tag-high">high</span></td></tr>
 
         <tr><td rowspan="2">备份与恢复</td>
-          <td><code>backup</code></td><td>备份 all / vm / config / list / verify / prune</td>
+          <td><code>backup</code></td><td>备份 all / vm / config / list / verify / prune / info（内容一览）</td>
           <td><span class="tag tag-mid">medium</span></td></tr>
         <tr>
           <td><code>restore</code></td><td>从备份恢复（默认演练，<code>--apply</code> 才动手）</td>
           <td><span class="tag tag-high">high</span></td></tr>
 
         <tr><td rowspan="2">部署与升级</td>
-          <td><code>deploy</code></td><td>离线部署 preflight / images / create / clone</td>
+          <td><code>deploy</code></td><td>离线部署 preflight / images / create / clone / from-backup（灾备重部署）</td>
           <td><span class="tag tag-high">high</span></td></tr>
         <tr>
           <td><code>upgrade</code></td><td>离线升级 precheck / plan / apply / status</td>

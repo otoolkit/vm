@@ -32,13 +32,17 @@ cmd_backup() {
       cmd_backup_verify "${SK_OPTS_LEFT[1]:-}"
       return $?
       ;;
+    info)
+      cmd_backup_info "${SK_OPTS_LEFT[1]:-}"
+      return $?
+      ;;
     prune)
       cmd_backup_prune "$__apply"
       return $?
       ;;
     all | vm | config) ;;
     *)
-      vm_suggest_action "$__action" all vm config list verify prune
+      vm_suggest_action "$__action" all vm config list verify prune info
       return "$SK_USAGE"
       ;;
   esac
@@ -126,6 +130,83 @@ EOF
   return 0
 }
 
+# cmd_backup_info [SRC] —— 备份内容一览（重部署前先看清里面有什么）
+# SRC 支持备份目录或 .tar.gz；缺省取最新备份。
+cmd_backup_info() {
+  local __dir=${1:-} __root="" __latest="" __c="" __staged="" __n=""
+  local __xml="" __mem="" __unit="" __vcpu="" __sz=0 __dcnt=0 __dsz=0 __d=""
+  if [ -z "$__dir" ]; then
+    vm_backup_root __root
+    if [ -d "$__root" ]; then
+      while IFS= read -r __c || [ -n "$__c" ]; do
+        [ -n "$__c" ] || continue
+        [ -d "$__root/$__c" ] || continue
+        __latest=$__c
+      done <<EOF
+$(ls -1t "$__root" 2>/dev/null)
+EOF
+    fi
+    if [ -z "$__latest" ]; then
+      log_error "没有可用备份（先跑 backup all）"
+      return "$SK_PRECOND"
+    fi
+    __dir="$__root/$__latest"
+    log_info "默认查看最新备份: $__dir"
+  fi
+  if [ -f "$__dir" ]; then
+    vm_stage_backup "$__dir" __staged || return $?
+    __dir="$__staged"
+  fi
+  if [ ! -d "$__dir" ]; then
+    log_error "目录不存在: $__dir"
+    return "$SK_PRECOND"
+  fi
+
+  __sz=$(vm_dir_size_bytes "$__dir")
+  printf '=== 备份: %s ===\n' "$(basename "$__dir")"
+  printf '  %-10s %s\n' "路径" "$__dir"
+  printf '  %-10s %s\n' "大小" "$(vm_human_size "$__sz")"
+  if [ -f "$__dir/MANIFEST.txt" ]; then
+    while IFS= read -r __c || [ -n "$__c" ]; do
+      [ -n "$__c" ] || continue
+      printf '  %-10s %s\n' "${__c%%=*}" "${__c#*=}"
+    done <"$__dir/MANIFEST.txt"
+  fi
+
+  printf '\n虚拟机:\n'
+  if ! vm_backup_list_vms "$__dir" 2>/dev/null | grep -q .; then
+    printf '  (无)\n'
+    return 0
+  fi
+  while IFS= read -r __n || [ -n "$__n" ]; do
+    [ -n "$__n" ] || continue
+    __xml="$__dir/vms/$__n/domain.xml"
+    __mem="?" ; __unit="" ; __vcpu="?"
+    if [ -f "$__xml" ]; then
+      __mem=$(sed -n "s/.*<memory unit='\([^']*\)'>\([0-9]*\)<.*/\2/p" "$__xml" | head -1)
+      __unit=$(sed -n "s/.*<memory unit='\([^']*\)'>\([0-9]*\)<.*/\1/p" "$__xml" | head -1)
+      __vcpu=$(sed -n "s/.*<vcpu[^>]*>\([0-9]*\)<.*/\1/p" "$__xml" | head -1)
+    fi
+    __dcnt=0 ; __dsz=0
+    for __d in "$__dir/vms/$__n"/*; do
+      [ -f "$__d" ] || continue
+      case "$__d" in
+        *.xml) continue ;;
+      esac
+      __dcnt=$((__dcnt + 1))
+      __dsz=$((__dsz + $(vm_file_size __x "$__d"; printf '%s' "$__x")))
+    done
+    printf '  %s\n' "$__n"
+    printf '    %-8s %s %s · %s vCPU · %s 块磁盘（%s）\n' \
+      "规格" "${__mem:-?}" "${__unit:-}" "${__vcpu:-?}" "$__dcnt" "$(vm_human_size "$__dsz")"
+  done <<EOF
+$(vm_backup_list_vms "$__dir")
+EOF
+  printf '\n完整校验: vmtoolbox backup verify %s\n' "$__dir"
+  printf '重新部署: vmtoolbox deploy from-backup -b %s --name <新名>\n' "$__dir"
+  return 0
+}
+
 # cmd_backup_verify [DIR] —— 校验备份完整性（没给目录就取最新的）
 cmd_backup_verify() {
   local __dir=${1:-} __root="" __latest="" __c=""
@@ -135,7 +216,7 @@ cmd_backup_verify() {
       log_error "备份根目录不是目录: $__root"
       return "$SK_PRECOND"
     fi
-    # 只认目录：根下可能有散文件（ls -1t 混排文件与目录，挑中文件就会报「目录不存在」）
+  # 只认目录：根下可能有散文件（ls -1t 混排文件与目录，挑中文件就会报「目录不存在」）
     while IFS= read -r __c || [ -n "$__c" ]; do
       [ -n "$__c" ] || continue
       [ -d "$__root/$__c" ] || continue
@@ -150,6 +231,12 @@ EOF
     fi
     __dir="$__root/$__latest"
     log_info "默认校验最新备份: $__dir"
+  fi
+  # .tar.gz / .tgz 备份包：先摆渡成目录（跨机搬运的就是这种）
+  if [ -f "$__dir" ]; then
+    vm_stage_backup "$__dir" __c || return $?
+    __dir="$__c"
+    __c=""
   fi
   if [ ! -d "$__dir" ]; then
     log_error "目录不存在: $__dir"
@@ -212,4 +299,4 @@ EOF
   return "$__rc"
 }
 
-cli_cmd backup "离线备份虚拟机（定义+磁盘+宿主配置）" "backup [all|vm|config|list|verify|prune] [-n NAME] [-o DIR] [--json] [--apply]"
+cli_cmd backup "离线备份虚拟机（定义+磁盘+宿主配置）" "backup [all|vm|config|list|verify|prune|info] [-n NAME] [-o DIR] [--json] [--apply]"

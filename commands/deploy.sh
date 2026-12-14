@@ -7,6 +7,7 @@
 cmd_deploy() {
   local __name="" __image="" __from="" __cpu="" __mem="" __disk=""
   local __net="" __full="" __nostart="" __action=""
+  local __snap="" __live="" __backup="" __fromvm=""
 
   cli_opt_init
   cli_opt __name --name -n 1
@@ -20,15 +21,17 @@ cmd_deploy() {
   cli_opt __nostart --no-start
   cli_opt __snap --snapshot -s 1
   cli_opt __live --live
+  cli_opt __backup --backup -b 1
+  cli_opt __fromvm --from-vm "" 1
   cli_opts "$@" || return $?
 
   app_conf_load || return $?
 
   __action=${SK_OPTS_LEFT[0]:-preflight}
   case "$__action" in
-    preflight | images | create | clone) ;;
+    preflight | images | create | clone | from-backup) ;;
     *)
-      vm_suggest_action "$__action" preflight images create clone
+      vm_suggest_action "$__action" preflight images create clone from-backup
       return "$SK_USAGE"
       ;;
   esac
@@ -52,6 +55,9 @@ cmd_deploy() {
       ;;
     clone)
       cmd_deploy_clone "$__from" "$__name" "$__full" "$__snap" "$__live"
+      ;;
+    from-backup)
+      cmd_deploy_from_backup "$__backup" "$__fromvm" "$__name" "$__cpu" "$__mem" "$__net" "$__nostart"
       ;;
   esac
 }
@@ -444,4 +450,182 @@ EOF
   return 0
 }
 
-cli_cmd deploy "离线部署（preflight/images/create/clone）" "deploy [preflight|images|create|clone] [-n NAME] [--image FILE] [--from VM] [--snapshot SNAP] [--live] [--cpu N] [--mem MB] [--disk GB] [--full] [--no-start]"
+# cmd_deploy_from_backup SRC FROMVM NAME CPU MEM NET NOSTART —— 从备份重新部署
+# 灾难恢复路径：备份目录或 .tar.gz → 校验 → 挑虚机 → 落新磁盘（新身份）→ 定义 → 启动。
+# 规格：--cpu/--mem/--net 可改（写回 XML）；磁盘大小以备份为准。
+cmd_deploy_from_backup() {
+  local __src=${1:-} __fromvm=${2:-} __name=${3:-} __cpu=${4:-} __mem=${5:-}
+  local __net=${6:-} __nostart=${7:-}
+  local __bdir="" __vms="" __n=0 __one="" __xml="" __newxml=""
+  local __disksdir="" __s="" __base="" __newfile="" __nxmlbase=""
+
+  # 交互补参：备份源 → 备份内虚机 → 新名字
+  if [ -t 0 ] && [ -z "$__src" ]; then
+    local __root="" __latest="" __c="" __choices=""
+    vm_backup_root __root
+    if [ -d "$__root" ]; then
+      while IFS= read -r __c || [ -n "$__c" ]; do
+        [ -n "$__c" ] || continue
+        [ -d "$__root/$__c" ] || continue
+        __choices="$__choices $__c"
+      done <<EOF
+$(ls -1t "$__root" 2>/dev/null)
+EOF
+    fi
+    if [ -z "$__choices" ]; then
+      log_error "没有可用备份（先跑 backup all）"
+      return "$SK_PRECOND"
+    fi
+    printf '\n可用备份:\n'
+    __n=0
+    for __c in $__choices; do
+      __n=$((__n + 1))
+      printf '  %2d) %s\n' "$__n" "$__c"
+    done
+    ask __one "选择备份（编号或名字）" "" "" || return $?
+    if vm_is_number "$__one"; then
+      __src=$(printf '%s\n' $__choices | sed -n "${__one}p")
+    else
+      __src="$__one"
+    fi
+  fi
+  if [ -z "$__src" ]; then
+    log_error "需要 -b/--backup <备份目录或 .tar.gz>"
+    return "$SK_USAGE"
+  fi
+
+  # 摆渡 + 完整性闸
+  vm_stage_backup "$__src" __bdir || return $?
+  log_info "校验备份完整性…"
+  vm_backup_verify "$__bdir" || return $?
+
+  __vms=$(vm_backup_list_vms "$__bdir")
+  if [ -z "$__vms" ]; then
+    log_error "备份里没有虚拟机: $__bdir"
+    return "$SK_PRECOND"
+  fi
+
+  if [ -z "$__fromvm" ]; then
+    __n=$(printf '%s\n' "$__vms" | vm_count_lines)
+    if [ "$__n" -eq 1 ]; then
+      __fromvm=$__vms
+    elif [ -t 0 ]; then
+      printf '\n备份内虚拟机:\n'
+      __i=0
+      while IFS= read -r __one || [ -n "$__one" ]; do
+        [ -n "$__one" ] || continue
+        __i=$((__i + 1))
+        printf '  %2d) %s\n' "$__i" "$__one"
+      done <<EOF
+$__vms
+EOF
+      ask __fromvm "选择要部署的虚拟机（编号或名字）" "" "" || return $?
+      if vm_is_number "$__fromvm"; then
+        __fromvm=$(printf '%s\n' "$__vms" | sed -n "${__fromvm}p")
+      fi
+    else
+      log_error "备份内有 $__n 台虚拟机，需要 --from-vm 指定"
+      return "$SK_USAGE"
+    fi
+  fi
+  vm_req_name "备份内虚拟机名" "$__fromvm" || return $?
+  __xml="$__bdir/vms/$__fromvm/domain.xml"
+  if [ ! -f "$__xml" ]; then
+    log_error "备份里没有虚拟机 ${__fromvm}（可选: $(printf '%s' "$__vms" | tr '\n' ' ')）"
+    return "$SK_PRECOND"
+  fi
+
+  if [ -z "$__name" ]; then
+    if [ -t 0 ]; then
+      ask __name "新虚拟机名称" "$__fromvm" "" || return $?
+    else
+      __name=$__fromvm
+    fi
+  fi
+  vm_req_name "新虚拟机名" "$__name" || return $?
+  if [ -n "$__cpu" ]; then vm_req_num "CPU 核数" "$__cpu" 1 64 || return $?; fi
+  if [ -n "$__mem" ]; then vm_req_num "内存 MB" "$__mem" 128 1048576 || return $?; fi
+  if [ -n "$__net" ]; then vm_req_name "网络名" "$__net" || return $?; fi
+  if vm_exists "$__name" 2>/dev/null; then
+    log_error "目标虚拟机已存在: $__name"
+    return "$SK_PRECOND"
+  fi
+
+  lock_acquire vmtoolbox-deploy 10 || return $?
+  __disksdir=$(vm_conf VM_DISK_DIR /var/lib/libvirt/images)
+  fs_ensure_dir "$__disksdir" 755 || return "$SK_ERR"
+
+  log_info "从备份重新部署: $__fromvm → ${__name}（源: $(basename "$__bdir")）"
+
+  # 磁盘：按备份内文件逐块落新身份名
+  local __rc=0
+  while IFS= read -r __s || [ -n "$__s" ]; do
+    [ -n "$__s" ] || continue
+    [ -f "$__s" ] || continue
+    case "$__s" in
+      *.xml) continue ;;
+    esac
+    __base=$(basename "$__s")
+    __newfile="$__disksdir/$__name-${__base}"
+    if [ -e "$__newfile" ]; then
+      log_error "目标磁盘已存在: $__newfile"
+      __rc=$SK_PRECOND
+      break
+    fi
+    log_info "落盘: $__base"
+    if os_has_cmd qemu-img; then
+      run --no-die qemu-img convert -O qcow2 "$__s" "$__newfile" || { __rc=$?; break; }
+    else
+      run --no-die cp "$__s" "$__newfile" || { __rc=$?; break; }
+    fi
+  done <<EOF
+$(ls -1 "$__bdir/vms/$__fromvm"/* 2>/dev/null)
+EOF
+  if [ "$__rc" -ne 0 ]; then
+    return "$__rc"
+  fi
+
+  # XML 改写：新名/去 uuid+mac/磁盘路径/规格
+  __nxmlbase="${TMPDIR:-/tmp}/vmtoolbox-frombackup-$__name.xml"
+  sed -e "s|<name>$__fromvm</name>|<name>$__name</name>|" \
+      -e '/<uuid>/d' \
+      -e '/<mac address=/d' \
+      "$__xml" >"$__nxmlbase"
+  while IFS= read -r __s || [ -n "$__s" ]; do
+    [ -n "$__s" ] || continue
+    [ -f "$__s" ] || continue
+    __base=$(basename "$__s")
+    __newfile="$__disksdir/$__name-${__base}"
+    sed -i.tmp "s|source file='$__s'|source file='$__newfile'|" "$__nxmlbase" 2>/dev/null ||
+      sed -i.tmp "s|file="$__s"|file="$__newfile"|" "$__nxmlbase"
+    rm -f "$__nxmlbase.tmp"
+  done <<EOF
+$(ls -1 "$__bdir/vms/$__fromvm"/* 2>/dev/null)
+EOF
+  if [ -n "$__cpu" ]; then
+    sed -i.tmp "s|<vcpu[^>]*>[0-9]*</vcpu>|<vcpu placement='static'>$__cpu</vcpu>|" "$__nxmlbase" && rm -f "$__nxmlbase.tmp"
+  fi
+  if [ -n "$__mem" ]; then
+    sed -i.tmp "s|<memory unit='[^']*'>[0-9]*</memory>|<memory unit='MiB'>$__mem</memory>|" "$__nxmlbase" && rm -f "$__nxmlbase.tmp"
+  fi
+  if [ -n "$__net" ]; then
+    sed -i.tmp "s|<source network='[^']*'|<source network='$__net'|" "$__nxmlbase" && rm -f "$__nxmlbase.tmp"
+  fi
+
+  vm_define_file "$__nxmlbase" || {
+    rm -f "$__nxmlbase"
+    return $?
+  }
+  rm -f "$__nxmlbase"
+
+  if [ -z "$__nostart" ]; then
+    vm_start "$__name" || return $?
+  fi
+  vm_history_add "deploy.from-backup" "$__name" "src=$__fromvm backup=$(basename "$__bdir")${__cpu:+ cpu=$__cpu}${__mem:+ mem=$__mem}"
+  log_ok "重新部署完成: $__name"
+  log_info "下一步: vmtoolbox vm info -n $__name"
+  printf '%s\n' "$__name"
+  return 0
+}
+
+cli_cmd deploy "离线部署（preflight/images/create/clone/from-backup 灾备重部署）" "deploy [preflight|images|create|clone|from-backup] [-n NAME] [--image FILE] [--from VM] [--backup SRC] [--from-vm VM] [--snapshot SNAP] [--live] [--cpu N] [--mem MB] [--net NET] [--no-start]"

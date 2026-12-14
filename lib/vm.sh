@@ -722,6 +722,76 @@ vm_history_file() {
   return 0
 }
 
+# vm_stage_backup SRC OUTVAR —— 把备份源摆成可用目录（灾备搬运用）
+#   - 目录：要求含 vms/ 或 MANIFEST.txt，原样返回
+#   - .tar.gz/.tgz：解到临时目录（挂清理栈），返回其内层唯一根
+#   退出码：0 成功；2 参数/格式错；3 源不存在；5 结构异常（解不出根）
+vm_stage_backup() {
+  local _vmx_src=${1:-} _vmx_out=${2:-} _vmx_tmp="" _vmx_root="" _vmx_n=0 _vmx_d=""
+  if [ -z "$_vmx_src" ] || [ -z "$_vmx_out" ]; then
+    log_error "vm_stage_backup 需要 SRC 与 OUTVAR"
+    return "$SK_USAGE"
+  fi
+  if [ ! -e "$_vmx_src" ]; then
+    log_error "备份源不存在: ${_vmx_src}"
+    return "$SK_PRECOND"
+  fi
+
+  if [ -d "$_vmx_src" ]; then
+    if [ ! -d "$_vmx_src/vms" ] && [ ! -f "$_vmx_src/MANIFEST.txt" ]; then
+      log_error "不是备份目录（缺 vms/ 与 MANIFEST.txt）: ${_vmx_src}"
+      return "$SK_USAGE"
+    fi
+    _vm_out "$_vmx_out" "$_vmx_src"
+    return 0
+  fi
+
+  case "$_vmx_src" in
+    *.tar.gz | *.tgz) ;;
+    *)
+      log_error "备份源既不是目录也不是 .tar.gz: ${_vmx_src}"
+      return "$SK_USAGE"
+      ;;
+  esac
+
+  _vmx_tmp="${TMPDIR:-/tmp}/vmtoolbox-stage-$$"
+  rm -rf "$_vmx_tmp"
+  fs_ensure_dir "$_vmx_tmp" 700 || return "$SK_ERR"
+  trap_push "rm -rf '$_vmx_tmp'" >/dev/null 2>&1 || true
+  trap_install >/dev/null 2>&1 || true
+
+  if ! run --no-die archive_extract "$_vmx_src" "$_vmx_tmp"; then
+    log_error "备份包解压失败: ${_vmx_src}"
+    return "$SK_VERIFY"
+  fi
+
+  # 根定位：解压根本身是备份，或其下唯一的那份
+  if [ -d "$_vmx_tmp/vms" ] || [ -f "$_vmx_tmp/MANIFEST.txt" ]; then
+    _vmx_root="$_vmx_tmp"
+  else
+    for _vmx_d in "$_vmx_tmp"/*; do
+      if [ -d "$_vmx_d" ]; then
+        _vmx_n=$((_vmx_n + 1))
+        _vmx_root="$_vmx_d"
+      fi
+    done
+    if [ "$_vmx_n" -ne 1 ] || { [ ! -d "$_vmx_root/vms" ] && [ ! -f "$_vmx_root/MANIFEST.txt" ]; }; then
+      log_error "备份包结构异常（找不到备份根）: ${_vmx_src}"
+      return "$SK_VERIFY"
+    fi
+  fi
+  _vm_out "$_vmx_out" "$_vmx_root"
+  return 0
+}
+
+# vm_backup_list_vms DIR —— 备份内的虚拟机名，每行一个（stdout）
+vm_backup_list_vms() {
+  local _vmx_dir=${1:-}
+  [ -n "$_vmx_dir" ] && [ -d "$_vmx_dir/vms" ] || return "$SK_PRECOND"
+  ls -1 "$_vmx_dir/vms" 2>/dev/null
+  return 0
+}
+
 # ---------- 输入校验（薄封装 shellkit validate_*，统一中文报错 + SK_USAGE）----------
 
 # vm_req LABEL VALUE —— 非空
