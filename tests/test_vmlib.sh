@@ -4,9 +4,8 @@ set -u
 # shellcheck disable=SC2154  # 出参由 vm_*/_vm_out 写入，shellcheck 看不到
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/test_helper.sh"
 
-# shellcheck source=../lib/vm.sh
-. "$TEST_ROOT/vendor/shellkit/lib/bootstrap.sh"
-. "$TEST_ROOT/lib/vm.sh"
+# shellcheck source=../lib/bootstrap.sh
+. "$TEST_ROOT/lib/bootstrap.sh"
 
 # CASE: vm_is_number
 assert_true vm_is_number 0

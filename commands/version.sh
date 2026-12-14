@@ -6,8 +6,10 @@ cmd_version() {
   cli_opt_init
   cli_opts "$@" || return $?
   printf 'vmtoolbox %s\n' "${SK_VERSION:-dev}"
-  if [ -r "$APP_ROOT/vendor/shellkit/VERSION" ]; then
-    printf 'shellkit %s\n' "$(tr -d '[:space:]' <"$APP_ROOT/vendor/shellkit/VERSION")"
+  local __lib=""
+  __lib=$(tr -d '[:space:]' <"${SHELLKIT_ROOT:-$APP_ROOT/vendor/shellkit}/VERSION" 2>/dev/null || true)
+  if [ -n "$__lib" ]; then
+    printf 'shellkit %s\n' "$__lib"
   fi
   local __be=""
   vm_backend __be 2>/dev/null || __be=unknown

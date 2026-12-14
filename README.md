@@ -15,8 +15,8 @@
 日志排障、清理、空间分析、现场打包、客户机命令执行**，面向没有外网的机房与堡垒机环境。
 
 用 [shellkit](https://github.com/yi-nology/shellkit) 装配：日志走 stderr、失败有固定退出码、
-写文件原子、Bash 3.2+ 兼容（macOS 自带 bash 可直接跑）。库随工程走（`vendor/shellkit`），
-拷到任何机器都不需要先装 shellkit。
+写文件原子、Bash 3.2+ 兼容（macOS 自带 bash 可直接跑）。库默认随工程走（`vendor/shellkit`），
+拷到任何机器都不需要先装 shellkit；也可与同族 toolbox 共享一份（见「共享一份 shellkit」）。
 
 **双模式**：无参数进入交互菜单；给了子命令就是可脚本化的 CLI。
 **可扩展**：新命令丢进 `commands/`，新能力丢进 `plugins/`，菜单项用 `menu_add` 注册；
@@ -129,12 +129,14 @@ vmtoolbox clean orphans            # 找无主磁盘镜像
 
 ```
 bin/vmtoolbox          入口：定位自身 -> 加载库与应用 -> cli_run（无参数进菜单）
+lib/bootstrap.sh       基础层入口（给别人引用的就是这层）
+lib/find_shellkit.sh   shellkit 查找与加载（进程内只载一次）
 lib/app.sh             装配层：配置 + 加载 lib/*.sh、commands/*.sh、plugins/*.sh
 lib/vm.sh              基础库：后端探测 / 生命周期 / 快照 / 备份原语 / 检查记账（公开 vm_* API）
 lib/menu.sh            交互菜单引擎（menu_add 注册，menu_run 主循环）
 commands/*.sh          每个子命令一个文件，末尾 cli_cmd 注册自己
 plugins/*.sh           扩展点：不改工程源码就能加菜单项与能力
-vendor/shellkit/       库副本（版本见 vendor/shellkit/VERSION）
+vendor/shellkit/       库副本（版本见 vendor/shellkit/VERSION；可剥离）
 tests/                 断言库 + 逐文件执行器
 ```
 
@@ -142,8 +144,32 @@ tests/                 断言库 + 逐文件执行器
 
 1. **新子命令**：复制 `commands/vm.sh` 改名，改 `cmd_<name>` 与末尾 `cli_cmd`，分发器不用动。
 2. **插件**：往 `plugins/` 丢一个 `.sh`，里面 `cli_cmd` 注册命令、`menu_add` 加菜单项。
-3. **当基础库**：外部工程 `source bootstrap.sh` 后 `source lib/vm.sh`，直接用 `vm_*` 函数
-   （配置走 `vm_conf`，出参走 `_vm_out`，Bash 3.2 兼容）。
+3. **当基础库**：外部工程 `. /path/to/vmtoolbox/lib/bootstrap.sh` 一行拿到
+   shellkit + `vm_*` API（配置走 `vm_conf`，出参走 `_vm_out`，Bash 3.2 兼容）。
+
+### 共享一份 shellkit（多工程组装）
+
+同族多个 toolbox 可以组装进同一个新工程，**只需要一份 shellkit**。
+查找链（先命中先用，见 `lib/find_shellkit.sh`）：
+
+1. `$SHELLKIT_DIR` —— 显式指定
+2. `<项目>/../vendor/shellkit` —— 组装根共享副本
+3. `<项目>/../shellkit` —— 开发时同级检出
+4. `<项目>/vendor/shellkit` —— 工程自带副本（独立发布 / 离线）
+5. `$PROJECT_HOME/vendor/shellkit` / `~/.local/share/shellkit` / `/usr/local/share/shellkit`
+
+组装布局：
+
+```
+newproject/
+  vendor/shellkit/      ← 全局只留这一份
+  vmtoolbox/            ← 可以剥掉自带的 vendor/
+  k8stoolbox/
+  linuxtoolbox/
+```
+
+同一 bash 进程里 source 多个工程的 `bootstrap.sh` 是安全的：`load_shellkit`
+有加载守卫，第二次不会再 source shellkit，也就不会冲掉先注册的子命令。
 
 ## 离线约定
 

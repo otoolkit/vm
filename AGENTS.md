@@ -1,16 +1,20 @@
 # 这个工程：vmToolbox
 
-这是一个 shellkit 工程。库在 `vendor/shellkit/`，随工程走，不改全局环境。
+这是一个 shellkit 工程。库通常在 `vendor/shellkit/`，随工程走，不改全局环境；
+也可由 `lib/find_shellkit.sh` 的查找链落到组装根共享副本 / 同级检出 / 用户·系统安装
+（多工程组装成一个新工程时只留一份 shellkit）。
 
 ## 结构
 
     bin/vmtoolbox          入口：定位自身 -> 加载库与应用 -> cli_run（无参数进菜单）
+    lib/bootstrap.sh       基础层入口（给别人引用的就是这层）
+    lib/find_shellkit.sh   shellkit 查找与加载（进程内只载一次）
     lib/app.sh             装配层：配置路径 + 加载 lib/*.sh 与 commands/*.sh 与 plugins/*.sh
     lib/vm.sh              基础库：后端/生命周期/快照/备份原语/检查记账（公开 vm_* API）
     lib/menu.sh            交互菜单引擎（menu_add 注册，menu_run 主循环）
     commands/*.sh          每个子命令一个文件，末尾 cli_cmd 注册自己
     plugins/*.sh           扩展点：不改工程源码就能加命令与菜单项（目录可选）
-    vendor/shellkit/       库副本（版本见 vendor/shellkit/VERSION）
+    vendor/shellkit/       库副本（版本见 vendor/shellkit/VERSION；可剥离）
     tests/                 断言库 + 逐文件执行器
     config.example         配置模板
 
@@ -30,6 +34,9 @@
 - 危险动作（删除/覆盖/断电/回滚）默认演练，`--apply` 才真动手。
 - 想改 `vendor/shellkit/` 里的东西？它是镜像，**会被下一次 vendor 覆盖**。
   需要新能力就升级库版本，而不是就地改。
+- shellkit 的落点统一走 `lib/find_shellkit.sh`（`load_shellkit`），不要在
+  各处硬编码 `vendor/shellkit` 路径。同一进程里只允许 source 一次 shellkit ——
+  二次加载会重置 `SK_CLI_NAMES` 等全局，冲掉先注册的子命令。
 
 ## 验证
 

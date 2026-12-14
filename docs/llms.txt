@@ -67,7 +67,11 @@
 - **看网络情况**：`vmtoolbox network all`（网络/网卡 IP/DHCP 租约）；`network vm -n <vm>` 单台
 - **操作历史**：`vmtoolbox history -n <vm>`（谁在何时创建/删除/备份/快照过）
 - **全部快照清单**：`vmtoolbox snapshot list --all`
-- **嵌入到别的工程**：`vmtoolbox embed to <dir>`（拷 lib/vm.sh + shellkit + API.md）
+- **嵌入到别的工程**：`vmtoolbox embed to <dir>`（拷 lib/bootstrap + find_shellkit + vm.sh；shellkit 有就一并拷）
+- **共享一份 shellkit**：落点由 `lib/find_shellkit.sh` 查找（`$SHELLKIT_DIR` →
+  `../vendor/shellkit` 组装根 → `../shellkit` 同级 → `vendor/shellkit` 自带 →
+  用户/系统安装）。同族 toolbox 组装进一个新工程时只留一份 shellkit；
+  同一 bash 进程里 source 多个 bootstrap 安全（`load_shellkit` 只载一次）
 - **机器可读**：`health/vm list/history/backup list/snapshot list` 均支持 `--json`（stdout 单行 JSON，明细在 stderr）
 - **不知道命令**：`vmtoolbox cheat <topic>`（离线速查卡）；本文件 `vmtoolbox llms`
 

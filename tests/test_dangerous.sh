@@ -79,7 +79,6 @@ else
 fi
 
 # CASE: 确认函数本身——非 TTY 直接放行
-# shellcheck source=../lib/vm.sh
-. "$TEST_ROOT/vendor/shellkit/lib/bootstrap.sh"
-. "$TEST_ROOT/lib/vm.sh"
+# shellcheck source=../lib/bootstrap.sh
+. "$TEST_ROOT/lib/bootstrap.sh"
 vm_confirm_dangerous "should not block" || _fail "non-tty confirm must proceed"

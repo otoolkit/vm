@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
 # vmtoolbox 入口。只做三件事：定位自身、加载库与应用、交给 cli_run。
-# 库在 vendor/shellkit 里，跟着工程走，不依赖本机是否装过 shellkit。
+# shellkit 落点由 lib/find_shellkit.sh 查找（自带 vendor / 组装根共享副本 /
+# 同级检出 / 用户·系统安装），不依赖本机是否装过 shellkit。
 set -euo pipefail
 
 # 定位自身：先解析软链再取上级目录。
@@ -19,7 +20,8 @@ done
 APP_ROOT="$(cd -P "$(dirname "$__self")/.." &>/dev/null && pwd)"
 export APP_ROOT
 
-. "$APP_ROOT/vendor/shellkit/lib/bootstrap.sh"
+. "$APP_ROOT/lib/find_shellkit.sh"
+load_shellkit "$APP_ROOT" || exit 3
 . "$APP_ROOT/lib/app.sh"
 
 # 供 lib/core/cli.sh 生成 usage 前缀；跨文件使用，shellcheck 单文件看不到

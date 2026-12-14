@@ -2,14 +2,15 @@
 #
 # embed 子命令 —— 把 vmToolbox 作为基础库嵌进别的工程。
 #
-# 嵌进去之后，对方两行 source 就能用上全部基础能力：
+# 嵌进去之后，对方一行 source 就能用上全部基础能力：
 #
-#     . vendor/vmtoolbox/vendor/shellkit/lib/bootstrap.sh
-#     . vendor/vmtoolbox/lib/vm.sh
+#     . vendor/vmtoolbox/lib/bootstrap.sh
 #     vm_need_backend libvirt || exit $?
 #     vm_list
 #
-# 拷过去的东西：lib/vm.sh（公开基础库）+ vendor/shellkit + VERSION + API.md。
+# 拷过去的东西：lib/（bootstrap + find_shellkit + vm）+ VERSION + API.md。
+# vendor/shellkit 有就一并拷（嵌出的副本可独立跑）；没有也能嵌 ——
+# 对方的查找链会从组装根 / SHELLKIT_DIR / 系统安装找到共用的 shellkit。
 # 不拷 commands/、tests/、lib/menu.sh —— 那是「应用」层，对方自己长。
 
 cmd_embed() {
@@ -59,25 +60,26 @@ embed_to() {
 
   fs_ensure_dir "$__target" 755 || return "$SK_ERR"
 
-  # 1. 公开基础库
+  # 1. 公开基础层
   fs_ensure_dir "$__target/lib" 755 || return "$SK_ERR"
-  __f="$APP_ROOT/lib/vm.sh"
-  if [ ! -f "$__f" ]; then
-    log_error "缺源文件: $__f"
-    return "$SK_PRECOND"
-  fi
-  fs_atomic_copy "$__f" "$__target/lib/vm.sh" || return "$SK_ERR"
-  log_debug "copied lib/vm.sh"
+  for __f in bootstrap.sh find_shellkit.sh vm.sh; do
+    __src="$APP_ROOT/lib/$__f"
+    if [ ! -f "$__src" ]; then
+      log_error "缺源文件: $__src"
+      return "$SK_PRECOND"
+    fi
+    fs_atomic_copy "$__src" "$__target/lib/$__f" || return "$SK_ERR"
+    log_debug "copied lib/$__f"
+  done
 
-  # 2. shellkit 依赖（整个 vendor 副本）
+  # 2. shellkit 依赖（自带 vendor 就镜像一份；没有就靠查找链用共享副本）
   if [ -d "$APP_ROOT/vendor/shellkit" ]; then
     run --no-die rm -rf "$__target/vendor" || true
     fs_ensure_dir "$__target/vendor" 755 || return "$SK_ERR"
     run --no-die cp -R "$APP_ROOT/vendor/shellkit" "$__target/vendor/shellkit" || return "$SK_ERR"
     log_ok "shellkit 库已镜像"
   else
-    log_error "本工程缺 vendor/shellkit，无法嵌出"
-    return "$SK_PRECOND"
+    log_warn "本工程未自带 vendor/shellkit，嵌出的副本靠查找链用共享 shellkit"
   fi
 
   # 3. 版本与 API 文档
@@ -89,14 +91,14 @@ embed_to() {
   # 4. 一行接入示例
   fs_atomic_write "$__target/README.embed.md" "vmToolbox 基础库
 
-接入两行：
+接入一行：
 
-    . \"vendor/vmtoolbox/vendor/shellkit/lib/bootstrap.sh\"
-    . \"vendor/vmtoolbox/lib/vm.sh\"
+    . \"vendor/vmtoolbox/lib/bootstrap.sh\"
 
 之后可用 vm_* （后端探测 / 生命周期 / 快照 / 备份原语 / 巡检记账）与
 shellkit 的 log_* conf_* fs_* run …。出参约定 _vm_out，命名空间 _vmx_*。
-完整 API 见 API.md；交互/命令层没拷过来，只装能力。
+shellkit 落点由 lib/find_shellkit.sh 查找（自带 vendor / 组装根共享 / 同级 /
+用户·系统安装）。完整 API 见 API.md；交互/命令层没拷过来，只装能力。
 
 升级：在有网机器上更新 vmToolbox 后重新执行
     vmtoolbox embed to <你的工程> --force
@@ -104,7 +106,7 @@ shellkit 的 log_* conf_* fs_* run …。出参约定 _vm_out，命名空间 _vm
 
   log_ok "已嵌入: $__target"
   printf '%s\n' "$__target"
-  printf '%s\n' "接入: . vendor/vmtoolbox/vendor/shellkit/lib/bootstrap.sh && . vendor/vmtoolbox/lib/vm.sh" >&2
+  printf '%s\n' "接入: . \"\$PWD/vendor/vmtoolbox/lib/bootstrap.sh\"" >&2
   return 0
 }
 
@@ -113,10 +115,12 @@ embed_api_doc() {
   cat <<'EOF'
 # vmToolbox 公开 API
 
-入口（两行 source）：
+入口（一行 source）：
 
-    . vendor/vmtoolbox/vendor/shellkit/lib/bootstrap.sh
-    . vendor/vmtoolbox/lib/vm.sh
+    . vendor/vmtoolbox/lib/bootstrap.sh
+
+（会经 lib/find_shellkit.sh 找到 shellkit 并载入 lib/vm.sh；
+也可以手工先 source shellkit 再 source lib/vm.sh。）
 
 ## 稳定性约定
 
