@@ -121,7 +121,7 @@ cmd_space_backups() {
   while IFS= read -r __d || [ -n "$__d" ]; do
     [ -n "$__d" ] || continue
     [ -d "$__d" ] || continue
-    __mtime=$(stat -c '%Y' "$__d" 2>/dev/null || stat -f '%m' "$__d" 2>/dev/null || echo 0)
+    __mtime=$(vm_mtime "$__d")
     __age_h=$((($(date +%s) - __mtime) / 3600))
     __size=$(vm_dir_size_bytes "$__d")
     printf '%-32s %10s %8s %s\n' \

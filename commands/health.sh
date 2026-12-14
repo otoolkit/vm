@@ -234,7 +234,7 @@ cmd_health_storage() {
     vm_check_ok "备份目录: ${__root}（$(vm_human_size "$__size")）"
     __latest=$(ls -1t "$__root" 2>/dev/null | head -1)
     if [ -n "$__latest" ]; then
-      __age_h=$((($(date +%s) - $(stat -c '%Y' "$__root/$__latest" 2>/dev/null || echo 0)) / 3600))
+      __age_h=$(vm_age_hours "$__root/$__latest")
       if [ "$__age_h" -le "$__max" ]; then
         vm_check_ok "最近备份: ${__latest}（${__age_h}h 前）"
       else

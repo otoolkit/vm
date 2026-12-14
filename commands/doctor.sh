@@ -138,7 +138,7 @@ cmd_doctor() {
     __max=$(vm_conf HEALTH_BACKUP_MAX_AGE_HOURS 48)
     __newest=$(ls -1t "$__d" 2>/dev/null | head -1)
     if [ -n "$__newest" ]; then
-      __age_h=$((($(date +%s) - $(stat -c '%Y' "$__d/$__newest" 2>/dev/null || stat -f '%m' "$__d/$__newest" 2>/dev/null || date +%s)) / 3600))
+      __age_h=$(vm_age_hours "$__d/$__newest")
       if [ "$__age_h" -le "$__max" ]; then
         vm_check_ok "最近备份: ${__newest}（${__age_h}h 前）"
       else

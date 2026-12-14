@@ -58,12 +58,10 @@ cmd_upgrade_status() {
 # cmd_upgrade_precheck NAME —— 升级前检查
 cmd_upgrade_precheck() {
   local __name=${1:-} __pkgdir="" __max="" __root="" __latest="" __age_h=""
-  local __ip="" __user="" __key="" __opts="" __rc=0
+  local __ip="" __user="" __rc=0
   __pkgdir=$(vm_conf UPGRADE_PKG_DIR "/var/lib/vmtoolbox/upgrade-pkgs")
   __max=$(vm_conf HEALTH_BACKUP_MAX_AGE_HOURS 48)
   __user=$(vm_conf SSH_USER root)
-  __key=$(vm_conf SSH_KEY "")
-  __opts=$(vm_conf SSH_OPTS "-o BatchMode=yes -o ConnectTimeout=5")
 
   vm_check_begin "升级预检"
 
@@ -72,7 +70,7 @@ cmd_upgrade_precheck() {
   if [ -d "$__root" ]; then
     __latest=$(ls -1t "$__root" 2>/dev/null | head -1)
     if [ -n "$__latest" ]; then
-      __age_h=$((($(date +%s) - $(stat -c '%Y' "$__root/$__latest" 2>/dev/null || echo 0)) / 3600))
+      __age_h=$(vm_age_hours "$__root/$__latest")
       if [ "$__age_h" -le "$__max" ]; then
         vm_check_ok "备份新鲜: ${__latest}（${__age_h}h 前）"
       else
@@ -118,13 +116,7 @@ cmd_upgrade_precheck() {
       if [ -n "$__ip" ]; then
         vm_check_ok "拿得到 IP: $__ip"
         # SSH 可达性
-        if [ -n "$__key" ] && [ -f "$__key" ]; then
-          __key="-i $__key"
-        else
-          __key=""
-        fi
-        # shellcheck disable=SC2086
-        if run --no-die ssh $__opts $__key -o ConnectTimeout=5 "$__user@$__ip" true 2>/dev/null; then
+        if vm_ssh "$__user@$__ip" true >/dev/null 2>&1; then
           vm_check_ok "SSH 可达: $__user@$__ip"
         else
           vm_check_fail "SSH 不可达: $__user@${__ip}（检查 SSH_USER/SSH_KEY/SSH_OPTS）"
@@ -165,7 +157,7 @@ cmd_upgrade_plan() {
 # cmd_upgrade_apply NAME TO PKGDIR REBOOT —— 执行升级
 cmd_upgrade_apply() {
   local __name=${1:-} __to=${2:-} __pkgdir=${3:-} __reboot=${4:-}
-  local __ip="" __user="" __key="" __opts="" __sdir="" __log="" __rc=0
+  local __ip="" __user="" __sdir="" __log="" __rc=0
 
   if [ -z "$__name" ]; then
     if [ -t 0 ]; then
@@ -210,28 +202,18 @@ cmd_upgrade_apply() {
   fi
 
   __user=$(vm_conf SSH_USER root)
-  __key=$(vm_conf SSH_KEY "")
-  __opts=$(vm_conf SSH_OPTS "-o BatchMode=yes -o ConnectTimeout=5")
-  if [ -n "$__key" ] && [ -f "$__key" ]; then
-    __key="-i $__key"
-  else
-    __key=""
-  fi
 
   vm_confirm_dangerous "将对 ${__name} 执行离线升级${__to:+ → $__to}（安装包进客户机，不可自动回滚）" || return 0
   log_info "升级目标: $__name @ $__ip${__to:+（→ ${__to}）}"
 
   # 1. 分发离线包
   log_info "分发离线包: $__pkgdir → /tmp/vmtoolbox-upgrade/"
-  # shellcheck disable=SC2086
-  run ssh $__opts $__key "$__user@$__ip" -- 'mkdir -p /tmp/vmtoolbox-upgrade' || return $?
-  # shellcheck disable=SC2086
-  run scp $__opts $__key -r "$__pkgdir"/* "$__user@$__ip:/tmp/vmtoolbox-upgrade/" || return $?
+  vm_ssh "$__user@$__ip" 'mkdir -p /tmp/vmtoolbox-upgrade' || return $?
+  vm_scp -r "$__pkgdir"/* "$__user@$__ip:/tmp/vmtoolbox-upgrade/" || return $?
 
   # 2. 安装（按包扩展名）
   log_info "安装离线包"
-  # shellcheck disable=SC2086
-  run ssh $__opts $__key "$__user@$__ip" -- bash -s <<'EOS' || __rc=$?
+  vm_ssh "$__user@$__ip" bash -s <<'EOS' || __rc=$?
 set -e
 cd /tmp/vmtoolbox-upgrade
 if ls *.deb >/dev/null 2>&1; then
@@ -246,8 +228,7 @@ EOS
   # 3. 可选重启
   if [ -n "$__reboot" ] && [ "$__rc" -eq 0 ]; then
     log_info "重启虚拟机: $__name"
-    # shellcheck disable=SC2086
-    run ssh $__opts $__key "$__user@$__ip" -- reboot || true
+    vm_ssh "$__user@$__ip" reboot || true
   fi
 
   # 4. 记录

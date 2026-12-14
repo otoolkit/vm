@@ -113,7 +113,7 @@ cmd_backup_list_json() {
       [ -d "$__d" ] || continue
       __size=$(vm_dir_size_bytes "$__d")
       __vms=$(ls -1 "$__d/vms" 2>/dev/null | vm_count_lines)
-      __mtime=$(stat -c '%Y' "$__d" 2>/dev/null || stat -f '%m' "$__d" 2>/dev/null || echo 0)
+      __mtime=$(vm_mtime "$__d")
       if [ "$__first" -eq 1 ]; then
         __first=0
       else
@@ -133,24 +133,14 @@ EOF
 # cmd_backup_info [SRC] —— 备份内容一览（重部署前先看清里面有什么）
 # SRC 支持备份目录或 .tar.gz；缺省取最新备份。
 cmd_backup_info() {
-  local __dir=${1:-} __root="" __latest="" __c="" __staged="" __n=""
+  local __dir=${1:-} __c="" __staged="" __n=""
   local __xml="" __mem="" __unit="" __vcpu="" __sz=0 __dcnt=0 __dsz=0 __d="" __x=0
   if [ -z "$__dir" ]; then
-    vm_backup_root __root
-    if [ -d "$__root" ]; then
-      while IFS= read -r __c || [ -n "$__c" ]; do
-        [ -n "$__c" ] || continue
-        [ -d "$__root/$__c" ] || continue
-        __latest=$__c
-      done <<EOF
-$(ls -1t "$__root" 2>/dev/null)
-EOF
-    fi
-    if [ -z "$__latest" ]; then
+    vm_backup_latest __dir
+    if [ -z "$__dir" ]; then
       log_error "没有可用备份（先跑 backup all）"
       return "$SK_PRECOND"
     fi
-    __dir="$__root/$__latest"
     log_info "默认查看最新备份: $__dir"
   fi
   if [ -f "$__dir" ]; then
@@ -209,27 +199,18 @@ EOF
 
 # cmd_backup_verify [DIR] —— 校验备份完整性（没给目录就取最新的）
 cmd_backup_verify() {
-  local __dir=${1:-} __root="" __latest="" __c=""
+  local __dir=${1:-} __root="" __c=""
   if [ -z "$__dir" ]; then
     vm_backup_root __root
     if [ -e "$__root" ] && [ ! -d "$__root" ]; then
       log_error "备份根目录不是目录: $__root"
       return "$SK_PRECOND"
     fi
-  # 只认目录：根下可能有散文件（ls -1t 混排文件与目录，挑中文件就会报「目录不存在」）
-    while IFS= read -r __c || [ -n "$__c" ]; do
-      [ -n "$__c" ] || continue
-      [ -d "$__root/$__c" ] || continue
-      __latest=$__c
-      break
-    done <<EOF
-$(ls -1t "$__root" 2>/dev/null)
-EOF
-    if [ -z "$__latest" ]; then
+    vm_backup_latest __dir
+    if [ -z "$__dir" ]; then
       log_error "没有可用备份（先跑 backup all）"
       return "$SK_PRECOND"
     fi
-    __dir="$__root/$__latest"
     log_info "默认校验最新备份: $__dir"
   fi
   # .tar.gz / .tgz 备份包：先摆渡成目录（跨机搬运的就是这种）
@@ -267,7 +248,7 @@ cmd_backup_prune() {
   while IFS= read -r __d || [ -n "$__d" ]; do
     [ -n "$__d" ] || continue
     [ -d "$__d" ] || continue
-    __mtime=$(stat -c '%Y' "$__d" 2>/dev/null || stat -f '%m' "$__d" 2>/dev/null)
+    __mtime=$(vm_mtime "$__d")
     if [ -z "$__mtime" ]; then
       continue
     fi

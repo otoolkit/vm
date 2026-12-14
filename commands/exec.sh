@@ -5,7 +5,7 @@
 
 cmd_exec() {
   local __name="" __all="" __user="" __tmo=""
-  local __cmd="" __ip="" __key="" __opts="" __rc=0 __n=0
+  local __cmd="" __ip="" __rc=0 __n=0
 
   cli_opt_init
   cli_opt __name --name -n 1
@@ -36,13 +36,6 @@ cmd_exec() {
   __user=${__user:-$(vm_conf SSH_USER root)}
   __tmo=${__tmo:-$(vm_conf SSH_TIMEOUT 10)}
   vm_req_num "--timeout" "$__tmo" 1 600 || return $?
-  __key=$(vm_conf SSH_KEY "")
-  __opts=$(vm_conf SSH_OPTS "-o BatchMode=yes -o ConnectTimeout=5")
-  if [ -n "$__key" ] && [ -f "$__key" ]; then
-    __key="-i $__key"
-  else
-    __key=""
-  fi
 
   local __targets="" __t=""
   if [ -n "$__all" ]; then
@@ -71,9 +64,7 @@ cmd_exec() {
     if [ -n "$__all" ]; then
       printf '=== %s ===\n' "$__t"
     fi
-    # shellcheck disable=SC2086
-    if ! run --no-die ssh $__opts $__key -o ConnectTimeout="$__tmo" \
-      "$__user@$__ip" -- "$__cmd"; then
+    if ! vm_ssh -o "ConnectTimeout=$__tmo" "$__user@$__ip" "$__cmd"; then
       log_warn "「${__t}」上执行失败"
       __rc=$SK_ERR
     fi

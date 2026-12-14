@@ -433,7 +433,7 @@ EOF
     [ -f "$__s" ] || continue
     __base=$(basename "$__s")
     __newfile="$__disksdir/$__name-${__base}"
-    sed -i.tmp "s|source file='$__s'|source file='$__newfile'|" "$__nxml" && rm -f "$__nxml.tmp"
+    os_sed_i "s|source file='$__s'|source file='$__newfile'|" "$__nxml"
   done <<EOF
 $__sdisks
 EOF
@@ -596,20 +596,19 @@ EOF
     [ -f "$__s" ] || continue
     __base=$(basename "$__s")
     __newfile="$__disksdir/$__name-${__base}"
-    sed -i.tmp "s|source file='$__s'|source file='$__newfile'|" "$__nxmlbase" 2>/dev/null ||
-      sed -i.tmp "s|file=\"$__s\"|file=\"$__newfile\"|" "$__nxmlbase"
-    rm -f "$__nxmlbase.tmp"
+    os_sed_i "s|source file='$__s'|source file='$__newfile'|" "$__nxmlbase" 2>/dev/null ||
+      os_sed_i "s|file=\"$__s\"|file=\"$__newfile\"|" "$__nxmlbase"
   done <<EOF
 $(ls -1 "$__bdir/vms/$__fromvm"/* 2>/dev/null)
 EOF
   if [ -n "$__cpu" ]; then
-    sed -i.tmp "s|<vcpu[^>]*>[0-9]*</vcpu>|<vcpu placement='static'>$__cpu</vcpu>|" "$__nxmlbase" && rm -f "$__nxmlbase.tmp"
+    os_sed_i "s|<vcpu[^>]*>[0-9]*</vcpu>|<vcpu placement='static'>$__cpu</vcpu>|" "$__nxmlbase"
   fi
   if [ -n "$__mem" ]; then
-    sed -i.tmp "s|<memory unit='[^']*'>[0-9]*</memory>|<memory unit='MiB'>$__mem</memory>|" "$__nxmlbase" && rm -f "$__nxmlbase.tmp"
+    os_sed_i "s|<memory unit='[^']*'>[0-9]*</memory>|<memory unit='MiB'>$__mem</memory>|" "$__nxmlbase"
   fi
   if [ -n "$__net" ]; then
-    sed -i.tmp "s|<source network='[^']*'|<source network='$__net'|" "$__nxmlbase" && rm -f "$__nxmlbase.tmp"
+    os_sed_i "s|<source network='[^']*'|<source network='$__net'|" "$__nxmlbase"
   fi
 
   vm_define_file "$__nxmlbase" || {

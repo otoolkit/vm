@@ -497,14 +497,22 @@ vm_backup_write_manifest() {
   fi
   _vmx_sum="$_vmx_dir/SHA256SUMS"
   : >"$_vmx_sum"
-  if os_has_cmd shasum; then
-    (cd "$_vmx_dir" && find . -type f ! -name SHA256SUMS ! -name MANIFEST.txt -print0 |
-      xargs -0 shasum -a 256 >>"$_vmx_sum" 2>/dev/null) || true
-  elif os_has_cmd sha256sum; then
-    (cd "$_vmx_dir" && find . -type f ! -name SHA256SUMS ! -name MANIFEST.txt -print0 |
-      xargs -0 sha256sum >>"$_vmx_sum" 2>/dev/null) || true
-  else
+  # 哈希走 shellkit 的 os_sha256（内部统一 shasum/sha256sum 探测）；
+  # 行格式与工具输出一致（hash  ./path），verify 与 shasum -c 都认
+  local _vmx_h="" _vmx_ok=1
+  while IFS= read -r _vmx_f || [ -n "$_vmx_f" ]; do
+    [ -n "$_vmx_f" ] || continue
+    _vmx_h=$(os_sha256 "$_vmx_dir/${_vmx_f#./}") || {
+      _vmx_ok=0
+      break
+    }
+    printf '%s  %s\n' "$_vmx_h" "$_vmx_f" >>"$_vmx_sum"
+  done <<EOF
+$(cd "$_vmx_dir" 2>/dev/null && find . -type f ! -name SHA256SUMS ! -name MANIFEST.txt | sort)
+EOF
+  if [ "$_vmx_ok" -eq 0 ]; then
     log_warn "没有 shasum/sha256sum，跳过校验和"
+    rm -f "$_vmx_sum"
   fi
 
   fs_atomic_write "$_vmx_dir/MANIFEST.txt" "action=$_vmx_action
@@ -531,18 +539,22 @@ vm_backup_verify() {
     return 0
   fi
   log_info "校验 SHA256SUMS"
-  if os_has_cmd shasum; then
-    (cd "$_vmx_dir" && shasum -a 256 -c SHA256SUMS) || _vmx_rc=$?
-  elif os_has_cmd sha256sum; then
-    (cd "$_vmx_dir" && sha256sum -c SHA256SUMS) || _vmx_rc=$?
-  else
-    log_warn "没有 shasum/sha256sum，跳过"
-    return 0
-  fi
-  if [ "$_vmx_rc" -ne 0 ]; then
-    log_error "校验和不匹配: $_vmx_dir"
-    return "$SK_VERIFY"
-  fi
+  local _vmx_line="" _vmx_want="" _vmx_f="" _vmx_h=""
+  while IFS= read -r _vmx_line || [ -n "$_vmx_line" ]; do
+    [ -n "$_vmx_line" ] || continue
+    _vmx_want="${_vmx_line%% *}"
+    _vmx_f="${_vmx_line#* }"
+    _vmx_f="${_vmx_f# }"
+    [ -n "$_vmx_want" ] && [ -n "$_vmx_f" ] || continue
+    _vmx_h=$(os_sha256 "$_vmx_dir/${_vmx_f#./}") || {
+      log_warn "没有 shasum/sha256sum，跳过"
+      return 0
+    }
+    if [ "$_vmx_h" != "$_vmx_want" ]; then
+      log_error "校验和不匹配: $_vmx_f"
+      return "$SK_VERIFY"
+    fi
+  done <"$_vmx_sum"
   log_ok "校验和全部通过"
   return 0
 }
@@ -569,7 +581,7 @@ vm_backup_list() {
       "$(basename "$_vmx_d")" \
       "$(du -sh "$_vmx_d" 2>/dev/null | awk '{print $1}')" \
       "$(ls -1 "$_vmx_d/vms" 2>/dev/null | wc -l | tr -d ' ')" \
-      "$(stat -c '%y' "$_vmx_d" 2>/dev/null | cut -d. -f1 || stat -f '%Sm' "$_vmx_d" 2>/dev/null)"
+      "$(vm_mtime_str "$_vmx_d")"
   done
   printf 'total=%s\n' "$_vmx_count"
   return 0
@@ -790,6 +802,141 @@ vm_backup_list_vms() {
   [ -n "$_vmx_dir" ] && [ -d "$_vmx_dir/vms" ] || return "$SK_PRECOND"
   ls -1 "$_vmx_dir/vms" 2>/dev/null
   return 0
+}
+
+# ---------- 可移植取值与 SSH（统一 stat/ssh 的平台差异）----------
+
+# vm_mtime FILE —— mtime 的 epoch 秒（stat -c/-f 可移植）；取不到输出 0
+vm_mtime() {
+  local _vmx_f=${1:-} _vmx_t=""
+  _vmx_t=$(stat -c '%Y' "$_vmx_f" 2>/dev/null || stat -f '%m' "$_vmx_f" 2>/dev/null)
+  if ! vm_is_number "$_vmx_t"; then
+    _vmx_t=0
+  fi
+  printf '%s\n' "$_vmx_t"
+  return 0
+}
+
+# vm_mtime_str FILE —— 人类可读 mtime（YYYY-MM-DD HH:MM:SS）；取不到输出空
+vm_mtime_str() {
+  local _vmx_f=${1:-} _vmx_t=""
+  # 注意：不能写成 `stat -c ... | cut ... || stat -f ...` —— 管道里 || 只看 cut 的退出码，
+  # BSD stat 失败时回退不触发、输出空串（macOS 上静默丢时间列的老 bug）。
+  _vmx_t=$(stat -c '%y' "$_vmx_f" 2>/dev/null) || _vmx_t=""
+  if [ -n "$_vmx_t" ]; then
+    _vmx_t=${_vmx_t%%.*}
+  else
+    _vmx_t=$(stat -f '%Sm' "$_vmx_f" 2>/dev/null) || _vmx_t=""
+  fi
+  printf '%s\n' "$_vmx_t"
+  return 0
+}
+
+# vm_age_hours FILE —— mtime 距今小时数；取不到输出空
+vm_age_hours() {
+  local _vmx_f=${1:-} _vmx_t=""
+  _vmx_t=$(vm_mtime "$_vmx_f")
+  if [ "$_vmx_t" = "0" ]; then
+    printf '0\n'
+    return 1
+  fi
+  printf '%s\n' "$((($(date +%s) - _vmx_t) / 3600))"
+  return 0
+}
+
+# vm_backup_latest OUTVAR —— 备份根下最新目录的完整路径；没有则写空
+vm_backup_latest() {
+  local _vmx_tgt=${1:-} _vmx_root="" _vmx_c="" _vmx_latest=""
+  if [ -z "$_vmx_tgt" ]; then
+    return "$SK_USAGE"
+  fi
+  vm_backup_root _vmx_root
+  if [ -d "$_vmx_root" ]; then
+    while IFS= read -r _vmx_c || [ -n "$_vmx_c" ]; do
+      [ -n "$_vmx_c" ] || continue
+      [ -d "$_vmx_root/$_vmx_c" ] || continue
+      _vmx_latest="$_vmx_root/$_vmx_c"
+      break
+    done <<EOF
+$(ls -1t "$_vmx_root" 2>/dev/null)
+EOF
+  fi
+  _vm_out "$_vmx_tgt" "$_vmx_latest"
+  return 0
+}
+
+# vm_ssh [-i KEY | -o OPT]... USER@IP CMD... —— SSH 统一入口
+#   SSH_OPTS/SSH_KEY 走配置；前置的 -i/-o 是这一次调用的额外本地选项。
+#   USER@IP 之后一律是远端命令（不要加 -- ，ssh 会把它拼进远端命令）。
+#   失败只回码不 die。
+vm_ssh() {
+  local _vmx_uh="" _vmx_opts="" _vmx_key="" _vmx_extra=""
+  while [ "$#" -gt 0 ]; do
+    case "${1:-}" in
+      --)
+        shift
+        break
+        ;;
+      -i)
+        if [ "$#" -lt 2 ]; then
+          log_error "vm_ssh: -i 需要密钥路径"
+          return "$SK_USAGE"
+        fi
+        _vmx_extra="$_vmx_extra -i $2"
+        shift 2
+        ;;
+      -o)
+        if [ "$#" -lt 2 ]; then
+          log_error "vm_ssh: -o 需要选项值"
+          return "$SK_USAGE"
+        fi
+        _vmx_extra="$_vmx_extra -o $2"
+        shift 2
+        ;;
+      -*)
+        _vmx_extra="$_vmx_extra $1"
+        shift
+        ;;
+      *)
+        break
+        ;;
+    esac
+  done
+  _vmx_uh=${1:-}
+  if [ -z "$_vmx_uh" ]; then
+    log_error "vm_ssh 需要 USER@IP"
+    return "$SK_USAGE"
+  fi
+  shift
+  _vmx_opts=$(vm_conf SSH_OPTS "-o BatchMode=yes -o ConnectTimeout=5")
+  _vmx_key=$(vm_conf SSH_KEY "")
+  if [ -n "$_vmx_key" ] && [ -f "$_vmx_key" ]; then
+    _vmx_key="-i $_vmx_key"
+  else
+    _vmx_key=""
+  fi
+  # 额外选项放最前：OpenSSH 的 -o 是先到先得，调用方指定的 ConnectTimeout
+  # 必须盖过 SSH_OPTS 里的默认值，否则 exec --timeout 会被静默忽略。
+  # shellcheck disable=SC2086
+  run --no-die ssh $_vmx_extra $_vmx_opts $_vmx_key "$_vmx_uh" "$@"
+}
+
+# vm_scp SRC... DEST —— SCP 统一入口（同上）
+vm_scp() {
+  local _vmx_opts="" _vmx_key=""
+  if [ "$#" -lt 2 ]; then
+    log_error "vm_scp 需要 SRC... DEST"
+    return "$SK_USAGE"
+  fi
+  _vmx_opts=$(vm_conf SSH_OPTS "-o BatchMode=yes -o ConnectTimeout=5")
+  _vmx_key=$(vm_conf SSH_KEY "")
+  if [ -n "$_vmx_key" ] && [ -f "$_vmx_key" ]; then
+    _vmx_key="-i $_vmx_key"
+  else
+    _vmx_key=""
+  fi
+  # shellcheck disable=SC2086
+  run --no-die scp $_vmx_opts $_vmx_key "$@"
 }
 
 # ---------- 输入校验（薄封装 shellkit validate_*，统一中文报错 + SK_USAGE）----------

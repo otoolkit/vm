@@ -76,7 +76,7 @@ cmd_clean_backups() {
   while IFS= read -r __d || [ -n "$__d" ]; do
     [ -n "$__d" ] || continue
     [ -d "$__d" ] || continue
-    __mtime=$(stat -c '%Y' "$__d" 2>/dev/null || stat -f '%m' "$__d" 2>/dev/null)
+    __mtime=$(vm_mtime "$__d")
     [ -n "$__mtime" ] || continue
     __age_h=$((($(date +%s) - __mtime) / 3600))
     if [ "$__age_h" -gt $((__days * 24)) ]; then

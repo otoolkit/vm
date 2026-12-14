@@ -132,7 +132,7 @@ cmd_collect_list() {
     vm_file_size __sz "$__f"
     printf '%-40s %10s %s\n' \
       "$(basename "$__f")" "$(vm_human_size "$__sz")" \
-      "$(stat -c '%y' "$__f" 2>/dev/null | cut -d. -f1 || stat -f '%Sm' "$__f" 2>/dev/null)"
+      "$(vm_mtime_str "$__f")"
     __n=$((__n + 1))
   done <<EOF
 $(ls -1t "$__croot"/incident-*.tar.gz 2>/dev/null)
