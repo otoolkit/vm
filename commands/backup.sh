@@ -134,7 +134,7 @@ EOF
 # SRC 支持备份目录或 .tar.gz；缺省取最新备份。
 cmd_backup_info() {
   local __dir=${1:-} __root="" __latest="" __c="" __staged="" __n=""
-  local __xml="" __mem="" __unit="" __vcpu="" __sz=0 __dcnt=0 __dsz=0 __d=""
+  local __xml="" __mem="" __unit="" __vcpu="" __sz=0 __dcnt=0 __dsz=0 __d="" __x=0
   if [ -z "$__dir" ]; then
     vm_backup_root __root
     if [ -d "$__root" ]; then

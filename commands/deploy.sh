@@ -597,7 +597,7 @@ EOF
     __base=$(basename "$__s")
     __newfile="$__disksdir/$__name-${__base}"
     sed -i.tmp "s|source file='$__s'|source file='$__newfile'|" "$__nxmlbase" 2>/dev/null ||
-      sed -i.tmp "s|file="$__s"|file="$__newfile"|" "$__nxmlbase"
+      sed -i.tmp "s|file=\"$__s\"|file=\"$__newfile\"|" "$__nxmlbase"
     rm -f "$__nxmlbase.tmp"
   done <<EOF
 $(ls -1 "$__bdir/vms/$__fromvm"/* 2>/dev/null)
