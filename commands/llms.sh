@@ -4,7 +4,7 @@
 # 离线环境里 AI 拿不到网页，这条命令就是本地的 llms.txt 入口。
 
 cmd_llms() {
-  local _vmx_f="$APP_ROOT/docs/llms.txt"
+  local _vmx_f="$VTB_ROOT/docs/llms.txt"
   cli_opt_init
   cli_opts "$@" || return $?
   if [ ! -f "$_vmx_f" ]; then

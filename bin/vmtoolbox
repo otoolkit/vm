@@ -17,12 +17,12 @@ while [ -L "$__self" ]; do
     *) __self="$__linkdir/$__self" ;;
   esac
 done
-APP_ROOT="$(cd -P "$(dirname "$__self")/.." &>/dev/null && pwd)"
-export APP_ROOT
+VTB_ROOT="$(cd -P "$(dirname "$__self")/.." &>/dev/null && pwd)"
+export VTB_ROOT
 
-. "$APP_ROOT/lib/find_shellkit.sh"
-load_shellkit "$APP_ROOT" || exit 3
-. "$APP_ROOT/lib/app.sh"
+. "$VTB_ROOT/lib/find_shellkit.sh"
+load_shellkit "$VTB_ROOT" || exit 3
+. "$VTB_ROOT/lib/app.sh"
 
 # 供 lib/core/cli.sh 生成 usage 前缀；跨文件使用，shellcheck 单文件看不到
 # shellcheck disable=SC2034
@@ -30,7 +30,7 @@ SK_PROG=vmtoolbox
 export SK_PROG
 
 # -V/--version 打印工程自己的版本号（覆盖 bootstrap 里的库版本），读不到就 dev
-SK_VERSION=$(tr -d '[:space:]' <"$APP_ROOT/VERSION" 2>/dev/null || printf 'dev')
+SK_VERSION=$(tr -d '[:space:]' <"$VTB_ROOT/VERSION" 2>/dev/null || printf 'dev')
 export SK_VERSION
 
 # --completion [bash|zsh]：输出本工程的补全脚本。

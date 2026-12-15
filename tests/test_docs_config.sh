@@ -32,19 +32,19 @@ assert_contains "$vm_row" "--apply" "README vm row must mention --apply"
 # CASE: 空配置文件 → 不能报 [ OK ]，要说清是空的
 EMPTY="$TEST_TMP_ROOT/empty.conf"
 : >"$EMPTY"
-out=$(APP_CONF="$EMPTY" "$ENTRY" doctor 2>&1)
+out=$(VTB_HOME="$EMPTY" "$ENTRY" doctor 2>&1)
 assert_not_contains "$out" "[ OK ] 配置文件" "empty config must not be reported OK"
 assert_contains "$out" "配置文件为空" "empty config must say it is empty"
 
 # CASE: 乱码/非法行配置 → 不能报 [ OK ]，要指出有几行解析不了
 BAD="$TEST_TMP_ROOT/bad.conf"
 printf 'not a key value\n===garbage===\n\x00\x01binary\n' >"$BAD"
-out=$(APP_CONF="$BAD" "$ENTRY" doctor 2>&1)
+out=$(VTB_HOME="$BAD" "$ENTRY" doctor 2>&1)
 assert_not_contains "$out" "[ OK ] 配置文件" "unparseable config must not be reported OK"
 assert_contains "$out" "无法解析" "unparseable config must report bad lines"
 
 # CASE: 正常配置仍报 [ OK ]（回归保护）
 GOOD="$TEST_TMP_ROOT/good.conf"
 cp config.example "$GOOD"
-out=$(APP_CONF="$GOOD" "$ENTRY" doctor 2>&1)
+out=$(VTB_HOME="$GOOD" "$ENTRY" doctor 2>&1)
 assert_contains "$out" "[ OK ] 配置文件" "a valid config must still be reported OK"

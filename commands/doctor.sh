@@ -109,7 +109,7 @@ cmd_doctor() {
   # 否则用户会以为配置生效了（实际全在走内置默认值）。
   # 逐行判定复用加载器自己的 _sk_conf_assign（auto 格式下 conf_init 不预检，
   # 所以这里必须自己验），返回 2 = 非法行。
-  if [ -f "$APP_CONF" ]; then
+  if [ -f "$VTB_HOME" ]; then
     local __ck_total=0 __ck_bad=0 __ck_line="" __ck_rc=0
     while IFS= read -r __ck_line || [ -n "$__ck_line" ]; do
       case "$__ck_line" in '' | '#'*) continue ;; esac
@@ -119,13 +119,13 @@ cmd_doctor() {
       if [ "$__ck_rc" -eq 2 ]; then
         __ck_bad=$((__ck_bad + 1))
       fi
-    done <"$APP_CONF"
+    done <"$VTB_HOME"
     if [ "$__ck_total" -eq 0 ]; then
-      vm_check_skip "配置文件为空（全部用内置默认值）: $APP_CONF"
+      vm_check_skip "配置文件为空（全部用内置默认值）: $VTB_HOME"
     elif [ "$__ck_bad" -gt 0 ]; then
-      vm_check_warn "配置文件有 $__ck_bad 行无法解析（已忽略）: $APP_CONF"
+      vm_check_warn "配置文件有 $__ck_bad 行无法解析（已忽略）: $VTB_HOME"
     else
-      vm_check_ok "配置文件: $APP_CONF"
+      vm_check_ok "配置文件: $VTB_HOME"
     fi
   else
     vm_check_skip "无配置文件（用内置默认值；可 cp config.example config）"

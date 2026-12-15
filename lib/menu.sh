@@ -161,7 +161,7 @@ _menu_run_cmd() {
   fi
   case "$_vmx_cmdline" in
     vmtoolbox | vmtoolbox\ *)
-      _vmx_cmdline="$APP_ROOT/bin/vmtoolbox${_vmx_cmdline#vmtoolbox}"
+      _vmx_cmdline="$VTB_ROOT/bin/vmtoolbox${_vmx_cmdline#vmtoolbox}"
       ;;
   esac
 

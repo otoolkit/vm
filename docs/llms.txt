@@ -16,7 +16,7 @@
 - **危险动作两道闸**：① 默认演练——`restore` / `clean` / `snapshot revert|delete` / `vm delete|stop` 只打印计划，加 `--apply` 才真执行；② **二次确认**——TTY 下执行 `--apply`（及 `upgrade apply`）前还会弹确认（默认 n），`-y` 或非交互（脚本/CI）直接放行。先演练，再确认。
 - **交互菜单需要 TTY**：无参数启动或 `menu` 在非 TTY 下返回 `3`。AI/脚本一律用子命令，不要走菜单。
 - **缺 `--name` 时**：TTY 下会列出虚拟机供选择；非 TTY 下报用法错（rc 2）。AI 必须显式传 `--name <vm>`（批量用 `exec --all`）。
-- **配置优先级**：显式参数 > 环境变量 > `config` 文件 > 内置默认值。
+- **配置优先级**：显式参数 > 环境变量 > `config` 文件 > 内置默认值。配置文件路径用 `VTB_HOME` 覆盖（默认 `$VTB_ROOT/config`；原 `APP_CONF`/`APP_ROOT` 已更名，避免与其它工具箱撞名）。
 - **完全离线**：只用本机 `virsh` / `qemu-img` / `ssh` / `tar`。缺工具时明确报错，不静默降级；先跑 `vmtoolbox doctor` 看哪些能力可用。
 - **子命令帮助**：`vmtoolbox <cmd> -h` 或 `vmtoolbox help <cmd>` 打印单命令用法；`vmtoolbox --help` 打印全部命令。
 
@@ -67,11 +67,14 @@
 - **看网络情况**：`vmtoolbox network all`（网络/网卡 IP/DHCP 租约）；`network vm -n <vm>` 单台
 - **操作历史**：`vmtoolbox history -n <vm>`（谁在何时创建/删除/备份/快照过）
 - **全部快照清单**：`vmtoolbox snapshot list --all`
-- **嵌入到别的工程**：`vmtoolbox embed to <dir>`（拷 lib/bootstrap + find_shellkit + vm.sh；shellkit 有就一并拷）
+- **嵌入到别的工程**：`vmtoolbox embed to <dir>`（拷 lib/bootstrap + find_shellkit + vm.sh；shellkit 落 `vendor/shellkit` 共享槽，已有就跳过）
 - **共享一份 shellkit**：落点由 `lib/find_shellkit.sh` 查找（`$SHELLKIT_DIR` →
   `../vendor/shellkit` 组装根 → `../shellkit` 同级 → `vendor/shellkit` 自带 →
   用户/系统安装）。同族 toolbox 组装进一个新工程时只留一份 shellkit；
   同一 bash 进程里 source 多个 bootstrap 安全（`load_shellkit` 只载一次）
+- **组合复用**：`use_toolbox <NAME> [BASE]` 借同族其它 toolbox 的 API（如
+  `use_toolbox linuxtoolbox "$PWD"` 拿到 `lin_*`）；只 source 它的
+  `lib/bootstrap.sh`，它自带的 `vendor/shellkit` 不会被引用
 - **机器可读**：`health/vm list/history/backup list/snapshot list` 均支持 `--json`（stdout 单行 JSON，明细在 stderr）
 - **不知道命令**：`vmtoolbox cheat <topic>`（离线速查卡）；本文件 `vmtoolbox llms`
 

@@ -9,8 +9,9 @@
 #     vm_list
 #
 # 拷过去的东西：lib/（bootstrap + find_shellkit + vm）+ VERSION + API.md。
-# vendor/shellkit 有就一并拷（嵌出的副本可独立跑）；没有也能嵌 ——
-# 对方的查找链会从组装根 / SHELLKIT_DIR / 系统安装找到共用的 shellkit。
+# shellkit 落共享槽 DEST/vendor/shellkit（嵌 N 个 toolbox 也只留一份，查找链
+# 从 DEST/vendor/<toolbox> 天然命中）；没有自带也能嵌 —— 查找链会从组装根 /
+# SHELLKIT_DIR / 系统安装找到共用的 shellkit。
 # 不拷 commands/、tests/、lib/menu.sh —— 那是「应用」层，对方自己长。
 
 cmd_embed() {
@@ -42,7 +43,7 @@ cmd_embed() {
 
 # embed_to DEST [FORCE] —— 落盘到 DEST/vendor/vmtoolbox
 embed_to() {
-  local __dest=${1:-} __force=${2:-} __target="" __f=""
+  local __dest=${1:-} __force=${2:-} __target="" __f="" __shared=""
   if [ -z "$__dest" ]; then
     log_error "用法: vmtoolbox embed to <目标工程目录>"
     return "$SK_USAGE"
@@ -63,7 +64,7 @@ embed_to() {
   # 1. 公开基础层
   fs_ensure_dir "$__target/lib" 755 || return "$SK_ERR"
   for __f in bootstrap.sh find_shellkit.sh vm.sh; do
-    __src="$APP_ROOT/lib/$__f"
+    __src="$VTB_ROOT/lib/$__f"
     if [ ! -f "$__src" ]; then
       log_error "缺源文件: $__src"
       return "$SK_PRECOND"
@@ -72,19 +73,29 @@ embed_to() {
     log_debug "copied lib/$__f"
   done
 
-  # 2. shellkit 依赖（自带 vendor 就镜像一份；没有就靠查找链用共享副本）
-  if [ -d "$APP_ROOT/vendor/shellkit" ]; then
+  # 2. shellkit 依赖 —— 落共享槽 DEST/vendor/shellkit：嵌 N 个 toolbox 也只留一份，
+  #    DEST/vendor/<toolbox> 靠查找链（../vendor/shellkit）天然命中。
+  #    已有就跳过（--force 刷新）；老布局「target 自带 vendor」的残留顺手清掉。
+  if [ -d "$__target/vendor" ]; then
     run --no-die rm -rf "$__target/vendor" || true
-    fs_ensure_dir "$__target/vendor" 755 || return "$SK_ERR"
-    run --no-die cp -R "$APP_ROOT/vendor/shellkit" "$__target/vendor/shellkit" || return "$SK_ERR"
-    log_ok "shellkit 库已镜像"
+  fi
+  __shared="$__dest/vendor/shellkit"
+  if [ -d "$__shared" ] && [ -z "$__force" ]; then
+    log_info "共享槽已有 shellkit，跳过: ${__shared}（--force 可刷新）"
+  elif [ -d "$VTB_ROOT/vendor/shellkit" ]; then
+    if [ -d "$__shared" ]; then
+      run --no-die rm -rf "$__shared" || true
+    fi
+    fs_ensure_dir "$__dest/vendor" 755 || return "$SK_ERR"
+    run --no-die cp -R "$VTB_ROOT/vendor/shellkit" "$__shared" || return "$SK_ERR"
+    log_ok "shellkit 已落共享槽: $__shared"
   else
     log_warn "本工程未自带 vendor/shellkit，嵌出的副本靠查找链用共享 shellkit"
   fi
 
   # 3. 版本与 API 文档
-  if [ -f "$APP_ROOT/VERSION" ]; then
-    fs_atomic_copy "$APP_ROOT/VERSION" "$__target/VERSION" || true
+  if [ -f "$VTB_ROOT/VERSION" ]; then
+    fs_atomic_copy "$VTB_ROOT/VERSION" "$__target/VERSION" || true
   fi
   embed_api_doc >"$__target/API.md" 2>/dev/null || true
 
@@ -97,11 +108,13 @@ embed_to() {
 
 之后可用 vm_* （后端探测 / 生命周期 / 快照 / 备份原语 / 巡检记账）与
 shellkit 的 log_* conf_* fs_* run …。出参约定 _vm_out，命名空间 _vmx_*。
-shellkit 落点由 lib/find_shellkit.sh 查找（自带 vendor / 组装根共享 / 同级 /
-用户·系统安装）。完整 API 见 API.md；交互/命令层没拷过来，只装能力。
+shellkit 在 ../shellkit 共享槽（vendor/shellkit）：多个 toolbox 嵌进来只留一份。
+要借别的 toolbox 的能力（如 k8s_* / lin_*），用 use_toolbox（见 API.md「组合复用」）。
+完整 API 见 API.md；交互/命令层没拷过来，只装能力。
 
 升级：在有网机器上更新 vmToolbox 后重新执行
     vmtoolbox embed to <你的工程> --force
+（--force 连共享槽的 shellkit 一起刷新）
 " 644 || true
 
   log_ok "已嵌入: $__target"
@@ -121,6 +134,13 @@ embed_api_doc() {
 
 （会经 lib/find_shellkit.sh 找到 shellkit 并载入 lib/vm.sh；
 也可以手工先 source shellkit 再 source lib/vm.sh。）
+
+## 组合复用（借别的 toolbox 的能力）
+
+    use_toolbox <NAME> [BASE_DIR]   # source 它的 lib/bootstrap.sh，API 即可用
+
+解析: ../<NAME> → vendor/<NAME> → ~/.local/share/<NAME> → /usr/local/share/<NAME>。
+shellkit 只用调用方已加载的那一份，目标自带的 vendor/shellkit 不会被引用。
 
 ## 稳定性约定
 

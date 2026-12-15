@@ -32,21 +32,21 @@ while [ -L "$__vm_self" ]; do
     *) __vm_self="$__vm_linkdir/$__vm_self" ;;
   esac
 done
-APP_ROOT="$(cd -P "$(dirname "$__vm_self")/.." &>/dev/null && pwd)"
-export APP_ROOT
+VTB_ROOT="$(cd -P "$(dirname "$__vm_self")/.." &>/dev/null && pwd)"
+export VTB_ROOT
 unset __vm_self __vm_linkdir
 
 # ---- 依赖：shellkit（查找链 + 进程内只载一次，见 lib/find_shellkit.sh）----
 # shellcheck disable=SC1091
-. "$APP_ROOT/lib/find_shellkit.sh"
+. "$VTB_ROOT/lib/find_shellkit.sh"
 # shellcheck disable=SC1091
-if ! load_shellkit "$APP_ROOT"; then
+if ! load_shellkit "$VTB_ROOT"; then
   return 3 2>/dev/null || exit 3
 fi
 
 # ---- 领域层 ----
 # shellcheck disable=SC1091
-. "$APP_ROOT/lib/vm.sh"
+. "$VTB_ROOT/lib/vm.sh"
 
 # _t 的可用性：shellkit 自带 i18n；这里给个兜底，让基础层不依赖 i18n 也能跑
 if ! declare -F _t >/dev/null 2>&1; then

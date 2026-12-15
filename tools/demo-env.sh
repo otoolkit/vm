@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 演示环境：假 virsh/qemu-img + 假磁盘 + 演示配置，让 vmtoolbox 在没有虚拟化的
 # 机器上也能跑出真实感的输出（给文档截图用，不进产品路径）。
-# 用法： source tools/demo-env.sh   （会 export PATH/APP_CONF/BACKUP_DIR 等）
+# 用法： source tools/demo-env.sh   （会 export PATH/VTB_HOME/BACKUP_DIR 等）
 set -euo pipefail
 
 DEMO_DIR=${DEMO_DIR:-/tmp/vmtoolbox-demo}
@@ -158,7 +158,7 @@ touch -t 202501010000 "$OLD" 2>/dev/null || touch -d '40 days ago' "$OLD" 2>/dev
 [ -f "$DEMO_DIR/images/base.qcow2" ] || dd if=/dev/zero of="$DEMO_DIR/images/base.qcow2" bs=1m count=2 2>/dev/null
 
 export PATH="$DEMO_DIR/bin:$PATH"
-export APP_CONF="$DEMO_CONF"
+export VTB_HOME="$DEMO_CONF"
 export BACKUP_DIR="$DEMO_DIR/backups"
 export VM_DISK_DIR="$FAKE_DISK_DIR"
 export VM_IMAGES_DIR="$DEMO_DIR/images"

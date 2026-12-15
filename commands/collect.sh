@@ -58,22 +58,22 @@ cmd_collect_bundle() {
 
   # 2. 健康巡检（有 virsh 就 health，没有就 doctor）
   if os_has_cmd virsh; then
-    "$APP_ROOT/bin/vmtoolbox" health all >"$__work/health.txt" 2>&1 || true
+    "$VTB_ROOT/bin/vmtoolbox" health all >"$__work/health.txt" 2>&1 || true
   else
-    "$APP_ROOT/bin/vmtoolbox" doctor >"$__work/health.txt" 2>&1 || true
+    "$VTB_ROOT/bin/vmtoolbox" doctor >"$__work/health.txt" 2>&1 || true
   fi
 
   # 3. 虚拟机清单
   vm_list >"$__work/vm-list.txt" 2>/dev/null || true
 
   # 4. 空间报告
-  "$APP_ROOT/bin/vmtoolbox" space report >"$__work/space.txt" 2>&1 || true
+  "$VTB_ROOT/bin/vmtoolbox" space report >"$__work/space.txt" 2>&1 || true
 
   # 5. 备份清单
   vm_backup_list >"$__work/backup-list.txt" 2>&1 || true
 
   # 6. 配置（敏感行打码）
-  if [ -f "$APP_CONF" ]; then
+  if [ -f "$VTB_HOME" ]; then
     # BSD sed 没有 I 标记（GNU 独有），用 awk 的 tolower 才跨平台
     awk '
       /^[A-Za-z_][A-Za-z0-9_]*=/ {
@@ -81,7 +81,7 @@ cmd_collect_bundle() {
         if (lk ~ /password|secret|token/ || lk ~ /(^|_)key$/) { print k "=***"; next }
       }
       { print }
-    ' "$APP_CONF" >"$__work/config.txt" 2>/dev/null || true
+    ' "$VTB_HOME" >"$__work/config.txt" 2>/dev/null || true
   fi
 
   # 7. 环境

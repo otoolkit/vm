@@ -8,12 +8,12 @@
 #   2. plugins/*.sh       —— 不改工程源码的扩展：菜单项、额外动作都写在这里
 #   3. lib/vm.sh 的 vm_*  —— 当基础库被外部 source 复用
 
-APP_CONF="${APP_CONF:-$APP_ROOT/config}"
-export APP_CONF
+VTB_HOME="${VTB_HOME:-$VTB_ROOT/config}"
+export VTB_HOME
 
-# app_conf_load —— 让后续 conf_get / conf_set 都落到 APP_CONF
+# app_conf_load —— 让后续 conf_get / conf_set 都落到 VTB_HOME
 app_conf_load() {
-  conf_init "$APP_CONF" || return $?
+  conf_init "$VTB_HOME" || return $?
 }
 
 # app_help_cmd NAME —— 子命令级帮助：描述 + 用法 + 退出码约定
@@ -45,18 +45,18 @@ app_help_cmd() {
 }
 
 # 共享业务函数（后端、生命周期、快照、备份原语、菜单引擎）
-. "$APP_ROOT/lib/vm.sh"
-. "$APP_ROOT/lib/menu.sh"
+. "$VTB_ROOT/lib/vm.sh"
+. "$VTB_ROOT/lib/menu.sh"
 
-for __app_cmd_file in "$APP_ROOT"/commands/*.sh; do
+for __app_cmd_file in "$VTB_ROOT"/commands/*.sh; do
   if [ -r "$__app_cmd_file" ]; then
     . "$__app_cmd_file"
   fi
 done
 
 # 插件：目录不存在时静默跳过（工程可选能力，不是必装件）
-if [ -d "$APP_ROOT/plugins" ]; then
-  for __app_cmd_file in "$APP_ROOT"/plugins/*.sh; do
+if [ -d "$VTB_ROOT/plugins" ]; then
+  for __app_cmd_file in "$VTB_ROOT"/plugins/*.sh; do
     if [ -r "$__app_cmd_file" ]; then
       . "$__app_cmd_file"
     fi

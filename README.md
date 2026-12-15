@@ -171,6 +171,27 @@ newproject/
 同一 bash 进程里 source 多个工程的 `bootstrap.sh` 是安全的：`load_shellkit`
 有加载守卫，第二次不会再 source shellkit，也就不会冲掉先注册的子命令。
 
+### 组合复用（借同族其它 toolbox）
+
+`use_toolbox` 是借同族其它 toolbox 能力的标准入口（`lib/find_shellkit.sh` 里，
+四个 toolbox 通用）：
+
+```bash
+. /path/to/vmtoolbox/lib/bootstrap.sh        # 先装好 shellkit 与 vm_*
+use_toolbox k8stoolbox "$PWD" || exit $?     # 借来 k8s_*
+use_toolbox linuxtoolbox "$PWD" || exit $?   # 借来 lin_*
+vm_list && k8s_kubectl get nodes             # 多套 API 同时可用
+```
+
+解析顺序：`../<NAME>` → `vendor/<NAME>` → `~/.local/share/<NAME>` → `/usr/local/share/<NAME>`。
+只 source 目标的 `lib/bootstrap.sh`（基础层，不带它的命令与界面）；
+shellkit 只用调用方已加载的那一份 —— 目标自带的 `vendor/shellkit` **不会被引用**。
+同一 NAME 一个进程只加载一次（记在 `SK_TOOLBOX_LOADED`），出参 `TOOLBOX_ROOT`。
+退出码：0 成功（含已借过）/ 2 借不到 / 3 找不到。
+
+同级检出、上面的组装布局、`embed` 出的 `vendor/<toolbox>` 布局都在第一级
+`../<NAME>` 命中；独立安装走 `~/.local/share/<NAME>`。
+
 ## 离线约定
 
 - 不访问外网。所有命令只用本机工具：`virsh` `qemu-img` `ssh` `tar`。
@@ -184,6 +205,9 @@ newproject/
 `config.example` 是模板，复制成 `config`。取值优先级（shellkit 硬约定）：
 
     显式参数 > 环境变量 > config 文件 > 内置默认值
+
+配置文件路径用 `VTB_HOME` 覆盖（默认 `$VTB_ROOT/config`）；`APP_CONF`/`APP_ROOT`
+已更名为 `VTB_HOME`/`VTB_ROOT`，避免与其它工具箱撞名。
 
 关键项：
 
