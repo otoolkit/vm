@@ -76,7 +76,7 @@ curl -fsSL https://raw.githubusercontent.com/yi-nology/vmtoolbox/main/install.sh
 | `menu` | 交互式主菜单 | |
 | `llms` | 打印 AI 参考文档（同 `docs/llms.txt`） | |
 | `api` | 打印公开 API 文档 | |
-| `embed` | 嵌出基础库（`to DIR` / `api`） | |
+| `embed` | 嵌出基础库（`to DIR` 落 `DIR/vendor/vmtoolbox/` / `api`） | |
 | `history` | 操作历史（按 VM 过滤） | |
 | `network` | 网络情况（list/vm/leases/all） | |
 | `version` | 版本信息 | |

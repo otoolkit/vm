@@ -67,7 +67,7 @@
 - **看网络情况**：`vmtoolbox network all`（网络/网卡 IP/DHCP 租约）；`network vm -n <vm>` 单台
 - **操作历史**：`vmtoolbox history -n <vm>`（谁在何时创建/删除/备份/快照过）
 - **全部快照清单**：`vmtoolbox snapshot list --all`
-- **嵌入到别的工程**：`vmtoolbox embed to <dir>`（拷 lib/bootstrap + find_shellkit + vm.sh；shellkit 落 `vendor/shellkit` 共享槽，已有就跳过）
+- **嵌入到别的工程**：`vmtoolbox embed to <dir>`（落 `<dir>/vendor/vmtoolbox/`：lib/bootstrap.sh + find_shellkit.sh + vm.sh + VERSION/API.md；shellkit 落 `<dir>/vendor/shellkit` 共享槽，已有就跳过；目标已存在需加 `--force`）
 - **共享一份 shellkit**：落点由 `lib/find_shellkit.sh` 查找（`$SHELLKIT_DIR` →
   `../vendor/shellkit` 组装根 → `../shellkit` 同级 → `vendor/shellkit` 自带 →
   用户/系统安装）。同族 toolbox 组装进一个新工程时只留一份 shellkit；
