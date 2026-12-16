@@ -8,6 +8,12 @@
 #   2. plugins/*.sh       —— 不改工程源码的扩展：菜单项、额外动作都写在这里
 #   3. lib/vm.sh 的 vm_*  —— 当基础库被外部 source 复用
 
+# 显式指定 VTB_HOME 但不可读时要告警：否则静默回落到内置默认值（读不到配置），
+# 用户会误以为读的是自己的配置（比如备份写到默认的 /var/backups）。
+if [ -n "${VTB_HOME:-}" ] && { [ ! -f "$VTB_HOME" ] || [ ! -r "$VTB_HOME" ]; }; then
+  log_warn "VTB_HOME 指向的配置文件不可读: ${VTB_HOME}（使用内置默认值）"
+fi
+
 VTB_HOME="${VTB_HOME:-$VTB_ROOT/config}"
 export VTB_HOME
 
