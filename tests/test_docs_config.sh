@@ -48,3 +48,19 @@ GOOD="$TEST_TMP_ROOT/good.conf"
 cp config.example "$GOOD"
 out=$(VTB_HOME="$GOOD" "$ENTRY" doctor 2>&1)
 assert_contains "$out" "[ OK ] 配置文件" "a valid config must still be reported OK"
+
+# ---- VTB_HOME 不可用时要告警（不能静默回落默认配置）----
+
+# CASE: VTB_HOME 指向不存在的文件 → 告警
+out=$(VTB_HOME="$TEST_TMP_ROOT/no-such.conf" "$ENTRY" backup list 2>&1)
+assert_contains "$out" "VTB_HOME" "missing VTB_HOME must warn"
+assert_contains "$out" "不可读" "missing VTB_HOME warning explains unreadable"
+
+# CASE: VTB_HOME 指向目录 → 告警
+mkdir -p "$TEST_TMP_ROOT/vtbh-dir"
+out=$(VTB_HOME="$TEST_TMP_ROOT/vtbh-dir" "$ENTRY" backup list 2>&1)
+assert_contains "$out" "不可读" "directory VTB_HOME must warn"
+
+# CASE: 合法 VTB_HOME 不告警
+out=$(VTB_HOME="$GOOD" "$ENTRY" backup list 2>&1)
+assert_not_contains "$out" "VTB_HOME 指向的配置文件不可读" "valid VTB_HOME must not warn"
