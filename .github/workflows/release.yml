@@ -87,7 +87,7 @@ jobs:
           ### 文档
 
           - 使用网站: https://yi-nology.github.io/vmtoolbox/
-          - 源码: https://github.com/yi-nology/vmtoolbox
+          - 源码: https://github.com/otoolkit/vmtoolbox
           " \
             "dist/vmtoolbox-$VER.tar.gz" \
             "dist/SHA256SUMS"

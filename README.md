@@ -1,9 +1,9 @@
 # vmToolbox
 
-[![CI](https://github.com/yi-nology/vmtoolbox/actions/workflows/ci.yml/badge.svg)](https://github.com/yi-nology/vmtoolbox/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/yi-nology/vmtoolbox)](https://github.com/yi-nology/vmtoolbox/releases)
+[![CI](https://github.com/otoolkit/vmtoolbox/actions/workflows/ci.yml/badge.svg)](https://github.com/otoolkit/vmtoolbox/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/otoolkit/vmtoolbox)](https://github.com/otoolkit/vmtoolbox/releases)
 [![Pages](https://img.shields.io/badge/🌐-使用网站-yi--nology.github.io/vmtoolbox-3fb950)](https://yi-nology.github.io/vmtoolbox/)
-[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/yi-nology/vmtoolbox/blob/main/LICENSE)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/otoolkit/vmtoolbox/blob/main/LICENSE)
 [![Bash](https://img.shields.io/badge/bash-3.2%2B-4EAA25)](https://github.com/yi-nology/shellkit)
 [![shellkit](https://img.shields.io/badge/built%20on-shellkit-8A8A8A)](https://github.com/yi-nology/shellkit)
 
@@ -42,7 +42,7 @@ ln -s "$PWD/bin/vmtoolbox" ~/.local/bin/vmtoolbox
 
 ```bash
 # 在线：拉最新 Release，校验 SHA256 后装到 ~/.local/share/vmtoolbox
-curl -fsSL https://raw.githubusercontent.com/yi-nology/vmtoolbox/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/otoolkit/vmtoolbox/main/install.sh | bash
 
 # 离线：克隆/拷贝仓库后本地装（不联网）
 ./install.sh
