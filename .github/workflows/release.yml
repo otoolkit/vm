@@ -86,7 +86,7 @@ jobs:
 
           ### 文档
 
-          - 使用网站: https://yi-nology.github.io/vmtoolbox/
+          - 使用网站: https://otoolkit.github.io/vm/
           - 源码: https://github.com/otoolkit/vm
           " \
             "dist/vmtoolbox-$VER.tar.gz" \
