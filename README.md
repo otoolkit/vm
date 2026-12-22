@@ -11,7 +11,9 @@
 
 **OToolkit 家族**（同一套 ShellKit 架构的离线运维工具，覆盖操作系统 / 集群 / 虚拟机 / 镜像 / 数据库 / 中间件 / 可观测性）：
 
-[统一官网](https://otoolkit.github.io/) · [K8sToolbox](https://otoolkit.github.io/k8s/) · [LinuxToolbox](https://otoolkit.github.io/linux/) · [vmToolbox](https://otoolkit.github.io/vm/) · [imgToolbox](https://otoolkit.github.io/img/) · [AI 使用指南](https://otoolkit.github.io/ai-guide/) · [站点 llms.txt](https://otoolkit.github.io/llms.txt)
+[统一官网](https://otoolkit.github.io/toolboxes/) · [K8sToolbox](https://otoolkit.github.io/k8s/) · [LinuxToolbox](https://otoolkit.github.io/linux/) · [vmToolbox](https://otoolkit.github.io/vm/) · [imgToolbox](https://otoolkit.github.io/img/) · [离线使用指南](https://otoolkit.github.io/usage/) · [AI 使用指南（可选）](https://otoolkit.github.io/ai-guide/) · [站点 llms.txt](https://otoolkit.github.io/llms.txt)
+
+> 离线、无 AI 也能完整使用：直接运行 `vmtoolbox` 进入交互菜单，`vmtoolbox --help` / `doctor` / `cheat` 均随包提供。
 
 离线可用的虚拟机运维工具箱。一套 shell 命令覆盖**备份、恢复、部署、升级、健康监控、
 日志排障、清理、空间分析、现场打包、客户机命令执行**，面向没有外网的机房与堡垒机环境。
