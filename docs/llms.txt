@@ -114,3 +114,10 @@ $ vmtoolbox health all >/dev/null; echo $?
 - 在线备份的磁盘是**崩溃一致性**副本；要干净备份先 `vm shutdown` 或打快照（脚本会 WARN 提示）。
 - `restore` 恢复目标 VM 已存在时拒绝，需 `--force`（且目标必须关机）。
 - 菜单项、帮助文本与本文件如有出入，以 `vmtoolbox <cmd> -h` 与源码为准。
+
+## 家族入口
+
+- 工具箱矩阵：https://otoolkit.github.io/toolboxes/
+- AI 使用指南：https://otoolkit.github.io/ai-guide/
+- 站点总览 AI 参考：https://otoolkit.github.io/llms.txt
+- 家族官网：https://otoolkit.github.io/
