@@ -36,7 +36,13 @@ def reap(grace):
     while time.time() < deadline:
         wp, status = os.waitpid(pid, os.WNOHANG)
         if wp != 0:
-            return os.waitstatus_to_exitcode(status)
+            if hasattr(os, 'waitstatus_to_exitcode'):
+                return os.waitstatus_to_exitcode(status)
+            if os.WIFEXITED(status):
+                return os.WEXITSTATUS(status)
+            if os.WIFSIGNALED(status):
+                return -os.WTERMSIG(status)
+            return 1
         select.select([fd], [], [], 0.3)
     return None
 
