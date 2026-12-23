@@ -20,7 +20,7 @@
 - **完全离线**：只用本机 `virsh` / `qemu-img` / `ssh` / `tar`。缺工具时明确报错，不静默降级；先跑 `vmtoolbox doctor` 看哪些能力可用。
 - **子命令帮助**：`vmtoolbox <cmd> -h` 或 `vmtoolbox help <cmd>` 打印单命令用法；`vmtoolbox --help` 打印全部命令。
 
-## 命令速览（22 个）
+## 命令速览（23 个）
 
 | 命令 | 动作 | 关键选项 | 风险 |
 |---|---|---|---|
@@ -42,6 +42,7 @@
 | `menu` | 交互式主菜单（需 TTY） | — | low |
 | `llms` | 打印本文件（AI 参考） | — | low |
 | `version` | 版本信息 | — | low |
+| `related` | OToolkit 生态相关工具箱与联动提示 | `--json` | low |
 | `api` | 打印 vm_* 公开库 API（嵌入方用） | — | low |
 | `embed` | 嵌出基础库到别的工程（`to DIR` \| `api`） | `--force` | low |
 | `history` | 操作历史（创建/删除/备份/快照…） | `-n VM` `-t N` `--json` | low |

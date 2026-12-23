@@ -75,6 +75,7 @@ curl -fsSL https://raw.githubusercontent.com/otoolkit/vm/main/install.sh | bash
 | `space` | 空间用量 | `report` `analyze` `backups` |
 | `collect` | 打包运维现场 | `bundle` `list` |
 | `exec` | 客户机内执行 | `-n <vm>` / `--all` + 命令 |
+| `related` | OToolkit 生态相关工具箱与联动提示 | `--json` |
 | `cheat` | 离线速查卡 | `all` `vm` `backup` `snapshot` `deploy` `upgrade` `troubleshoot` |
 | `doctor` | 工具链自检 | |
 | `menu` | 交互式主菜单 | |
