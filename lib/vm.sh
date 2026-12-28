@@ -134,7 +134,9 @@ vm_backend() {
       return 0
       ;;
   esac
-  if os_has_cmd virsh; then
+  # 只看到 virsh 命令不算有 libvirt：libvirtd 没起来/URI 不通时，vm list 等
+  # 读路径会得到空列表并 rc=0（误导）。先用 virsh uri 验证能连上 libvirt。
+  if os_has_cmd virsh && vm_virsh -q uri >/dev/null 2>&1; then
     _vm_out "$1" "libvirt"
   elif os_has_cmd qemu-img; then
     _vm_out "$1" "qemu"
@@ -155,7 +157,13 @@ vm_need_backend() {
   if [ "$_vmx_want" = "qemu" ] && [ "$_vmx_cur" = "libvirt" ]; then
     return 0
   fi
-  log_error "需要 $_vmx_want 后端，当前是 ${_vmx_cur}（离线环境请先安装 virsh/qemu-img）"
+  if [ "$_vmx_cur" = "none" ] && os_has_cmd virsh; then
+    log_error "需要 $_vmx_want 后端，但 virsh 存在却连不上 libvirt（检查 libvirtd 或 VM_LIBVIRT_URI）"
+  elif [ "$_vmx_cur" = "none" ]; then
+    log_error "需要 $_vmx_want 后端，当前是 none（离线环境请先安装 virsh/qemu-img）"
+  else
+    log_error "需要 $_vmx_want 后端，当前是 ${_vmx_cur}（离线环境请先安装 virsh/qemu-img）"
+  fi
   return "$SK_PRECOND"
 }
 

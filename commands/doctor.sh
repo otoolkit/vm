@@ -22,7 +22,11 @@ cmd_doctor() {
       vm_check_warn "虚拟化后端: qemu（无 virsh，域管理类动作不可用）"
       ;;
     *)
-      vm_check_fail "虚拟化后端: none（缺 virsh 与 qemu-img）"
+      if os_has_cmd virsh; then
+        vm_check_fail "虚拟化后端: none（virsh 存在但连不上 libvirt）"
+      else
+        vm_check_fail "虚拟化后端: none（缺 virsh 与 qemu-img）"
+      fi
       ;;
   esac
 
